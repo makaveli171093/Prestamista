@@ -58,6 +58,12 @@
   }
 }
 
+@property --value {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
 * { box-sizing: border-box; }
 body { margin: 0; }
 header, main, nav { max-width: 640px; margin: auto; }
@@ -70,8 +76,9 @@ header {
   align-items: center;
   gap: 10px;
   padding: calc(14px + env(safe-area-inset-top)) 18px 12px;
-  background: var(--background);
-  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--background) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
   font-weight: 650;
 }
 
@@ -142,16 +149,22 @@ button.dangerBtn {
   border: 1px solid var(--line);
 }
 
-/* Bottom Navigation */
+/* Floating Pill Bottom Navigation (CRED 1814000077) */
 nav {
   position: fixed;
-  inset: auto 0 0;
+  left: 12px;
+  right: 12px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  max-width: 616px;
   z-index: 15;
   display: flex;
-  padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-  gap: 8px;
+  padding: 6px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 8px 24px #1f19121a;
+  gap: 6px;
 }
 
 nav button {
@@ -165,7 +178,7 @@ nav button {
   justify-content: center;
   gap: 2px;
   font-size: .78rem;
-  border-radius: 14px;
+  border-radius: 16px;
   box-shadow: none;
   background: transparent;
   border-color: transparent;
@@ -173,24 +186,120 @@ nav button {
 
 nav button[aria-current="page"] {
   font-weight: 650;
-  border-radius: 14px;
+  border-radius: 16px;
+  box-shadow: 0 2px 6px #00000018;
 }
 
-/* Cards & Hero */
+nav button[aria-current="page"] svg {
+  transform: scale(1.08);
+}
+
+/* Cards & Hero Wallet Card */
 article, .hero, .progressCard {
   padding: 15px;
-  border-radius: 16px;
+  border-radius: 18px;
   margin: 10px 0;
   background: var(--surface);
   border: 1px solid var(--line);
 }
 
 .hero {
-  background: var(--pine);
+  background: linear-gradient(145deg, var(--pine), color-mix(in srgb, var(--pine) 84%, #1f1912));
   color: var(--background);
   border: 0;
   padding: 18px 18px 16px;
+  box-shadow: 0 10px 24px #2a20161f;
 }
+
+.heroMain {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+/* Progress Ring (open-ui Progress + Modern Web Guidance <progress>) */
+.progressRingWrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+progress.progressRing {
+  --size: 64px;
+  --thickness: 7px;
+  --track-color: color-mix(in srgb, var(--line) 55%, transparent);
+  --fill-color: var(--success);
+  --value: attr(value type(<number>));
+  width: var(--size);
+  height: var(--size);
+  appearance: none;
+  border-radius: 50%;
+  background: conic-gradient(var(--fill-color) calc(var(--value) * 1%), var(--track-color) 0);
+  background-clip: border-area;
+  border: var(--thickness) solid transparent;
+  background-origin: border-box;
+  transition: --value 0s ease-in-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  progress.progressRing { transition-duration: 0.4s; }
+}
+
+@media (forced-colors: active) {
+  progress.progressRing {
+    forced-color-adjust: none;
+    --fill-color: CanvasText;
+    --track-color: Canvas;
+  }
+}
+
+@supports not (background-clip: border-area) {
+  progress.progressRing {
+    mask-image: radial-gradient(transparent calc(50% - var(--thickness)), black calc(50% - var(--thickness) + 0.5px));
+    border: 0;
+  }
+}
+
+progress.progressRing::-webkit-progress-bar { display: none; background: none; }
+progress.progressRing::-webkit-progress-value { display: none; background: none; }
+progress.progressRing::-moz-progress-bar { display: none; background: none; }
+
+progress.progressRing.onHero {
+  --track-color: color-mix(in srgb, var(--background) 22%, transparent);
+  --fill-color: #86EFAC;
+}
+
+.progressRingCenter {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+  pointer-events: none;
+}
+
+.progressRingCenter span {
+  font-size: .88rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.progressRingCenter small {
+  font-size: .64rem;
+  color: inherit;
+  opacity: .8;
+}
+
+.progressCardRing {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.progressDetails { flex: 1; min-width: 0; }
+.compactBar { height: 5px; margin: 0 0 10px; }
 
 .hero strong {
   display: block;
@@ -332,6 +441,115 @@ article, .hero, .progressCard {
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+}
+
+.clientIdentity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.clientAvatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: .92rem;
+  font-weight: 750;
+  background: var(--surface-strong);
+  color: var(--text);
+}
+
+.clientAvatar.danger { background: var(--error-bg); color: var(--error); }
+.clientAvatar.info { background: var(--info-bg); color: var(--info); }
+.clientAvatar.ok { background: var(--success-bg); color: var(--success); }
+
+/* Staggered Card Reveal (open-ui Stagger + Modern Web Guidance sibling-index) */
+@keyframes cardFadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .staggerList > article {
+    --stagger-time: 32ms;
+    animation: cardFadeUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(min(var(--sibling-index, 1), 6) * var(--stagger-time));
+  }
+  @supports (animation-delay: calc(sibling-index() * 0.1s)) {
+    .staggerList > article {
+      animation-delay: calc(min(sibling-index(), 6) * var(--stagger-time));
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .staggerList > article { animation: none; }
+}
+
+/* Tactile Quota Slider & Stepper (CRED 1915569769 / 1876688200) */
+.quotaControl {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin: 10px 0;
+}
+
+.quotaHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.quotaHeader label { margin: 0; font-weight: 500; }
+
+.stepperRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepperRow input {
+  width: 68px;
+  min-height: 38px;
+  margin: 0;
+  padding: 4px 6px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--background);
+}
+
+.stepperBtn {
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+input.tactileRange {
+  min-height: 32px;
+  margin: 10px 0 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--pine);
+}
+
+.rangeTicks {
+  display: flex;
+  justify-content: space-between;
+  font-size: .74rem;
+  color: var(--muted);
+  padding: 0 4px;
 }
 
 .contactLinks {
@@ -483,11 +701,17 @@ dialog.sheetDialog[open]::backdrop {
 /* Hero Numeric Input (Wise pattern 1806648599 / 1761313715) */
 .amountInputCard {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1.5px solid var(--line);
   border-radius: 16px;
   padding: 12px 14px;
   margin: 10px 0;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
 }
+
+.amountInputCard[data-state="exact"] { border-color: var(--success); }
+.amountInputCard[data-state="partial"] { border-color: var(--warning); }
+.amountInputCard[data-state="excess"] { border-color: var(--info); }
+.amountInputCard[data-state="empty"] { border-color: var(--error); }
 
 .amountInputCard label { margin: 0 0 4px; font-size: .86rem; }
 
@@ -573,11 +797,11 @@ dialog.sheetDialog[open]::backdrop {
 .previewMore { margin: 4px 0 0; }
 .previewMore summary { padding: 6px 0; font-size: .86rem; }
 
-/* Toast Notification (Success State) */
+/* Toast Notification (Success State - Cash App 1183069635 / Toss 1025110028) */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(82px + env(safe-area-inset-bottom));
+  bottom: calc(86px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: 30;
   width: min(calc(100% - 28px), 560px);
@@ -588,7 +812,18 @@ dialog.sheetDialog[open]::backdrop {
   border-radius: 16px;
   background: var(--pine);
   color: var(--background);
-  box-shadow: 0 10px 24px #0000002e;
+  box-shadow: 0 12px 28px #00000033;
+}
+
+@keyframes toastSlideUp {
+  from { opacity: 0; transform: translateX(-50%) translateY(10px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast:not([hidden]) {
+    animation: toastSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
 }
 
 .toastCheck {

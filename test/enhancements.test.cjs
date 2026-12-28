@@ -182,3 +182,28 @@ test('Filtro de clientes Activos vs Saldados y texto compartible de préstamo', 
   assert.match(summaryText, /Concepto: Moto/);
   assert.match(summaryText, /Saldo pendiente: Bs 55\.00/);
 });
+
+test('Propuesta UI open-ui: anillos de progreso, avatares y controles rápidos de préstamo', () => {
+  const app = createAppEnv({
+    clients: [{ id: 'c1', name: 'María Elena López' }],
+    loans: [{
+      id: 'l1',
+      client: 'c1',
+      label: 'Préstamo de Bs 100.00 · 2026-12-01',
+      rows: [{ date: '2026-12-20', capital: 5000, interest: 500 }],
+      history: [{ id: 'e1', kind: 'Entrega', amount: 10000, time: '2026-12-01T12:00:00Z', terms: { start: '2026-12-01' } }]
+    }]
+  });
+
+  app.env.agenda();
+  assert.match(app.el.view.innerHTML, /class="progressRing onHero"/);
+  assert.match(app.el.view.innerHTML, /Cartera al día: 0%/);
+
+  app.env.clients();
+  assert.match(app.el.clientResults.innerHTML, /class="clientAvatar danger"[^>]*>ML</);
+
+  app.env.detail('l1');
+  assert.match(app.el.view.innerHTML, /Capital recuperado: 50%/);
+
+  assert.equal(app.env.clientInitials('  Juan   Carlos  Pérez '), 'JP');
+});

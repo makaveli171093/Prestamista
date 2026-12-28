@@ -100,10 +100,31 @@ function showToast(message, actionLabel = '', actionFn = '') {
   const el = document.getElementById('toast');
   if (!el || !('hidden' in el)) return;
   if (typeof clearTimeout === 'function') clearTimeout(toastTimer);
-  el.innerHTML = '<span class="toastCheck" aria-hidden="true">✓</span><span class="toastMsg">' + esc(message) + '</span>' +
+  el.innerHTML = '<span class="toastCheck" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>' +
+    '<span class="toastMsg">' + esc(message) + '</span>' +
     (actionLabel ? '<button type="button" class="toastAction" onclick="' + actionFn + ';hideToast()">' + esc(actionLabel) + '</button>' : '');
   el.hidden = false;
   if (typeof setTimeout === 'function') toastTimer = setTimeout(hideToast, actionLabel ? 6500 : 3400);
+}
+
+function applyStagger(container) {
+  if (!container?.children || (typeof CSS !== 'undefined' && CSS.supports?.('animation-delay: calc(sibling-index() * 0.1s)'))) return;
+  const items = Array.from(container.children);
+  items.forEach((el, idx) => el.style?.setProperty?.('--sibling-index', String(idx + 1)));
+}
+
+function syncProgressRing(root = view) {
+  if (!root?.querySelectorAll || (typeof CSS !== 'undefined' && CSS.supports?.('width: attr(value type(<number>))'))) return;
+  for (const prog of root.querySelectorAll('progress.progressRing')) {
+    prog.style?.setProperty?.('--value', prog.getAttribute('value') || '0');
+  }
+}
+
+function clientInitials(name) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '?';
+  return [words[0], ...(words.length > 1 ? [words[words.length - 1]] : [])]
+    .map(w => Array.from(w)[0]).join('').toLocaleUpperCase('es');
 }
 
 function hideToast() {
@@ -243,6 +264,10 @@ function agenda(week = false) {
     });
   }
 
+  const healthyRatio = stats.total > 0
+    ? Math.max(0, Math.round(((stats.total - stats.overdue) * 100) / stats.total))
+    : 100;
+
   function list(sectionTitle, items, kind) {
     const cards = items.sort((a, b) => a.date.localeCompare(b.date)).map(({ loan, date, amount, rowIndex, ordinal, totalRows }) => {
       const lateDays = kind === 'late' ? diffDays(date, day) : 0;
@@ -262,7 +287,7 @@ function agenda(week = false) {
         '</div></article>';
     });
     const emptyMsg = kind === 'late' ? 'Sin cobros vencidos.' : kind === 'today' ? 'Sin cobros programados para hoy.' : 'Sin cobros.';
-    return '<h3>' + sectionTitle + '</h3>' + (cards.join('') || '<p class="empty">' + emptyMsg + '</p>');
+    return '<h3>' + sectionTitle + '</h3>' + (cards.length ? '<div class="staggerList">' + cards.join('') + '</div>' : '<p class="empty">' + emptyMsg + '</p>');
   }
 
   const onboardingCta = !state.clients.length
@@ -274,7 +299,10 @@ function agenda(week = false) {
     : '';
 
   view.innerHTML = '<h2>Agenda</h2>' +
-    '<section class="hero"><small>Total por cobrar</small><strong>' + bs(stats.total) + '</strong>' +
+    '<section class="hero">' +
+    '<div class="heroMain"><div><small>Total por cobrar</small><strong>' + bs(stats.total) + '</strong></div>' +
+    '<div class="progressRingWrap"><progress class="progressRing onHero" value="' + healthyRatio + '" max="100" aria-label="Cartera al día: ' + healthyRatio + '%" style="--value:' + healthyRatio + '"></progress>' +
+    '<div class="progressRingCenter" aria-hidden="true"><span>' + healthyRatio + '%</span><small>al día</small></div></div></div>' +
     '<div class="heroGrid">' +
     '<div><span>Capital</span><b>' + bs(stats.capital) + '</b></div>' +
     '<div><span>Interés</span><b>' + bs(stats.interest) + '</b></div>' +
@@ -288,6 +316,9 @@ function agenda(week = false) {
     (week
       ? '<p>Desde mañana hasta ' + dateText(limit) + '</p>' + list('Por cobrar · ' + bs(expected), groups.week, 'week')
       : noDueToday || (list('Vencidos', groups.late, 'late') + list('Para hoy', groups.today, 'today')));
+
+  for (const listEl of view.querySelectorAll?.('.staggerList') || []) applyStagger(listEl);
+  syncProgressRing(view);
 }
 
 function quickPay(loanId, rowIndex) {
@@ -384,15 +415,22 @@ function clients(filterMode = currentClientFilter) {
           ? '<details class="settledGroup"><summary>Préstamos saldados (' + settledLoans.length + ')</summary>' + settledLoans.join('') + '</details>'
           : settledLoans.join(''))
         : '';
+      const hasLate = loans.some(l => loanStats(l, day).overdue > 0);
+      const hasDebt = activeLoans.length > 0;
+      const avatarTone = hasLate ? 'danger' : hasDebt ? 'info' : 'ok';
       return '<article class="clientCard">' +
-        '<div class="clientHeader"><div><strong>' + esc(c.name) + '</strong>' +
+        '<div class="clientHeader"><div class="clientIdentity">' +
+        '<span class="clientAvatar ' + avatarTone + '" aria-hidden="true">' + esc(clientInitials(c.name)) + '</span>' +
+        '<div><strong>' + esc(c.name) + '</strong>' +
         (c.phone || c.ci ? '<p class="metaMuted">' + esc([c.phone, c.ci].filter(Boolean).join(' · ')) + '</p>' : '') +
-        '</div>' + button('Editar', "editClient('" + c.id + "')", 'ghostBtn') + '</div>' +
+        '</div></div>' + button('Editar', "editClient('" + c.id + "')", 'ghostBtn') + '</div>' +
         contactActions(c) +
         activeLoans.join('') + settledSection +
         '<div class="cardActions">' + button('Nuevo préstamo', "newLoan('" + c.id + "')") + '</div>' +
         '</article>';
     }).join('') || '<p>Sin clientes que mostrar.</p>';
+    results.className = 'staggerList';
+    applyStagger(results);
   }
 
   const toggle = document.getElementById('toggleFind'), panel = document.getElementById('clientSearch');
@@ -485,9 +523,26 @@ function showSection(key, show) {
   for (const input of group.querySelectorAll('input,select,button')) input.disabled = !show;
 }
 
+function setQuotaCount(next) {
+  const nInput = form.elements?.n;
+  const rangeInput = form.elements?.nRange;
+  if (!nInput) return;
+  const clamped = Math.max(1, Math.min(600, Math.round(Number(next) || 1)));
+  nInput.value = String(clamped);
+  if (rangeInput) rangeInput.value = String(Math.min(24, clamped));
+  if (typeof form.oninput === 'function') form.oninput({ target: nInput });
+}
+
 function automatic() {
   return field('freq', 'Frecuencia de pago', '', 'Mensual', ['Mensual', 'Semanal', 'Quincenal', 'Fecha fija']) +
-    section('count', field('n', 'Número de cuotas', 'number', '1')) +
+    section('count',
+      '<div class="quotaControl"><div class="quotaHeader"><label for="quotaCountInput">Número de cuotas</label>' +
+      '<div class="stepperRow"><button type="button" class="stepperBtn" aria-label="Menos cuotas" onclick="setQuotaCount((Number(form.elements.n.value)||1)-1)">−</button>' +
+      '<input id="quotaCountInput" name="n" type="number" min="1" max="600" value="1" oninput="if(form.elements.nRange)form.elements.nRange.value=Math.min(24,Math.max(1,Number(this.value)||1))">' +
+      '<button type="button" class="stepperBtn" aria-label="Más cuotas" onclick="setQuotaCount((Number(form.elements.n.value)||1)+1)">+</button></div></div>' +
+      '<input class="tactileRange" name="nRange" type="range" min="1" max="24" value="1" aria-label="Deslizador de cuotas (1 a 24)" oninput="setQuotaCount(this.value)">' +
+      '<div class="rangeTicks" aria-hidden="true"><span>1</span><span>6</span><span>12</span><span>18</span><span>24+</span></div></div>'
+    ) +
     section('days', field('day1', 'Primer día del mes', 'number', '5') + field('day2', 'Segundo día del mes', 'number', '20')) +
     field('first', 'Primer vencimiento', 'date', today()) +
     field('mode', 'Cómo se cobra el interés', '', 'Sin interés', ['Sin interés', 'Por todo el plazo', 'Por período sobre monto inicial', 'Sobre saldo', 'Solo interés']) +
@@ -550,10 +605,20 @@ function renderPlanSummary(rows, principalCents) {
     rowsHtml + '</div>';
 }
 
+function applyQuickLoanAmount(val) {
+  if (!form.elements?.p) return;
+  form.elements.p.value = val;
+  if (typeof form.oninput === 'function') form.oninput({ target: form.elements.p });
+}
+
 function newLoan(owner) {
   manualIndex = 0;
+  const loanChips = '<div class="quickChips">' +
+    ['500', '1000', '2000', '5000'].map(amt => '<button type="button" onclick="applyQuickLoanAmount(\'' + amt + '\')">Bs ' + amt + '</button>').join('') +
+    '</div>';
   edit('Nuevo préstamo',
     heroAmountField('p', 'Monto entregado (Bs)') +
+    loanChips +
     field('concept', 'Concepto o garantía (opcional)', 'text', '', null, 'placeholder="Ej. Capital tienda, moto..." maxlength="60"') +
     field('start', 'Fecha de entrega', 'date', today()) +
     field('method', 'Plan de pagos', '', 'Calcular automáticamente', ['Calcular automáticamente', 'Ingresar mis cuotas']) +
@@ -688,33 +753,37 @@ function detail(key) {
     '<div class="detailHeader"><div><h2>' + esc(c.name) + '</h2><p>' + loanCaption(l) + '</p></div>' +
     '<span class="badge ' + (st.status === 'En mora' ? 'danger' : st.status === 'Saldado' ? 'ok' : 'info') + '">' + esc(st.status) + '</span></div>' +
     contactActions(c) +
-    '<section class="progressCard">' +
-    '<div class="progressTop"><span>' + (total ? 'Pendiente · ' + amountText(total) : 'Préstamo saldado') + '</span>' +
-    '<span class="metaMuted">' + st.pct + '% capital recuperado</span></div>' +
-    '<div class="progressBar" role="progressbar" aria-valuenow="' + st.pct + '" aria-valuemin="0" aria-valuemax="100"><span style="width:' + st.pct + '%"></span></div>' +
-    (total ? '<p class="metaMuted">Capital pendiente ' + bs(st.capitalPending) + ' · Interés pendiente ' + bs(st.interestPending) + '</p>' : '') +
-    '</section>' +
+    '<section class="progressCard progressCardRing">' +
+    '<div class="progressRingWrap"><progress class="progressRing" value="' + st.pct + '" max="100" aria-label="Capital recuperado: ' + st.pct + '%" style="--value:' + st.pct + '"></progress>' +
+    '<div class="progressRingCenter" aria-hidden="true"><span>' + st.pct + '%</span><small>pagado</small></div></div>' +
+    '<div class="progressDetails"><div class="progressTop"><span>' + (total ? 'Pendiente · ' + amountText(total) : 'Préstamo saldado') + '</span></div>' +
+    (total ? '<p class="metaMuted">Capital ' + bs(st.capitalPending) + ' · Interés ' + bs(st.interestPending) + '</p>' : '<p class="metaMuted">Todas las cuotas fueron cubiertas.</p>') +
+    '</div></section>' +
     '<div class="toolbarRow">' +
     (total ? button('Liquidar préstamo', 'settle()', 'primary') + button('Recalcular plan pendiente', 'replan()') : '') +
     (typeof Android.shareText === 'function' ? button('Compartir resumen', "shareLoanSummary('" + l.id + "')") : '') +
     '</div>' +
+    '<div class="staggerList">' +
     l.rows.map((q, i) => {
       const due = q.capital + q.interest;
       if (!due) return '';
       const late = q.date < day ? diffDays(q.date, day) : 0;
       const badge = late > 0
-        ? '<span class="badge danger">Vencida · ' + late + (late === 1 ? ' d' : ' d') + '</span>'
+        ? '<span class="badge danger">Vencida · ' + late + ' d</span>'
         : q.date === day ? '<span class="badge warn">Hoy</span>' : '';
       return '<article class="' + (late > 0 ? 'isLate' : '') + '">' +
         '<div class="cardTop"><div><strong>Cuota ' + (i + 1) + ' de ' + l.rows.length + '</strong> ' + badge + '</div>' + amountText(due) + '</div>' +
         dateText(q.date) + '<p>Capital ' + bs(q.capital) + ' · Interés ' + bs(q.interest) + '</p>' +
         '<div class="cardActions">' + button('Registrar cobro', 'pay(' + i + ')', 'primary') + button('Modificar acuerdo', 'adjust(' + i + ')') + '</div></article>';
     }).join('') +
+    '</div>' +
     '<div class="toolbarRow">' +
     (canUndo(l) ? button('Corregir último movimiento', 'undo()') : '') +
     (canDeleteLoan ? button('Anular préstamo erróneo', 'removeWrongLoan()', 'dangerBtn') : '') +
     '</div>' +
     '<h3>Historial</h3>' + l.history.slice().reverse().map(historyRow).join('');
+  for (const listEl of view.querySelectorAll?.('.staggerList') || []) applyStagger(listEl);
+  syncProgressRing(view);
 }
 
 const loan = () => state.loans.find(l => l.id === current);
@@ -856,6 +925,10 @@ function pay(i, returnToAgenda = false) {
 
   function renderPayPreview(received) {
     const box = document.getElementById('payPreview');
+    const card = fields.querySelector?.('.amountInputCard');
+    if (card?.dataset) {
+      card.dataset.state = !(received > 0) ? 'empty' : received === due ? 'exact' : received < due ? 'partial' : 'excess';
+    }
     if (!box) return;
     if (!(received > 0)) {
       box.innerHTML = '<div class="liveSummary"><span class="badge warn">Ingresa un monto mayor a cero</span></div>';
@@ -865,12 +938,14 @@ function pay(i, returnToAgenda = false) {
       const applied = Math.min(received, due);
       const interestPart = applied === due ? q.interest : q.capital === 0 ? applied : q.interest === 0 ? 0 : money(form.elements.interestPart.value);
       const calc = previewPay(l.rows, i, received, interestPart, form.elements.action?.value, form.elements.date?.value, form.elements.target?.value);
+      const coverPct = due > 0 ? Math.min(100, Math.round((applied * 100) / due)) : 100;
       let extraHtml = '';
       if (calc.futureApplied.length) {
         extraHtml = '<div class="previewSubTitle">Excedente aplicado a otras cuotas:</div>' +
           calc.futureApplied.map(f => '<div class="previewLine"><span>Cuota ' + (f.index + 1) + ' (' + dateText(f.date) + ')</span><strong>−' + bs(f.totalUsed) + '</strong></div>').join('');
       }
       box.innerHTML = '<div class="liveSummary">' +
+        '<div class="progressBar compactBar" aria-hidden="true"><span style="width:' + coverPct + '%"></span></div>' +
         '<div class="summaryStats"><div><span>A interés</span><b>' + bs(calc.toInterest) + '</b></div>' +
         '<div><span>A capital</span><b>' + bs(calc.toCapital) + '</b></div>' +
         '<div><span>' + (calc.extra > 0 ? 'Excedente' : 'Saldo cuota') + '</span><b>' + bs(calc.extra > 0 ? calc.extra : calc.remainingOnRow) + '</b></div></div>' +
