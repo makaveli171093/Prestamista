@@ -1,0 +1,362 @@
+package bo.prestamos.local;
+
+import android.app.*;
+import android.app.KeyguardManager;
+import android.content.*;
+import android.graphics.*;
+import android.hardware.biometrics.BiometricPrompt;
+import android.net.Uri;
+import android.os.*;
+import android.provider.MediaStore;
+import android.util.AtomicFile;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
+import androidx.core.content.FileProvider;
+import com.google.android.gms.auth.api.signin.*;
+import com.google.android.gms.common.api.Scope;
+import org.json.JSONObject;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+
+public class Main extends Activity {
+    WebView web;
+    volatile boolean unlocked;
+    boolean prompting;
+    boolean awaitingActivityResult;
+    long lastStoppedAt;
+    static final long GRACE_MS = 20_000L;
+    PinAccess access;
+    PortableCopy portable;
+    boolean reloadOnOpen;
+    String loan, event;
+    File camera;
+    OnBackInvokedCallback backCallback;
+    static final int LOGIN = 10, CAMERA = 11, PICK = 12;
+    static final Object LOCK = new Object();
+
+    static File ledger(Context c) { return new File(c.getFilesDir(), "ledger.json"); }
+
+    static String readLedger(Context c) throws Exception {
+        synchronized (LOCK) {
+            if (!ledger(c).exists()) return "{\"clients\":[],\"loans\":[]}";
+            return new String(new AtomicFile(ledger(c)).readFully(), StandardCharsets.UTF_8);
+        }
+    }
+
+    static void writeLedger(Context c, String data) throws Exception {
+        synchronized (LOCK) {
+            AtomicFile file = new AtomicFile(ledger(c));
+            FileOutputStream out = file.startWrite();
+            try {
+                out.write(data.getBytes(StandardCharsets.UTF_8));
+                file.finishWrite(out);
+            } catch (Exception ex) {
+                file.failWrite(out);
+                throw ex;
+            }
+        }
+    }
+
+    @Override
+    public void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (b != null) {
+            loan = b.getString("loan");
+            event = b.getString("event");
+            if (b.getString("camera") != null) camera = new File(b.getString("camera"));
+        }
+        portable = new PortableCopy(this);
+        access = new PinAccess(this);
+        web = new WebView(this);
+        web.setVisibility(View.INVISIBLE);
+        setContentView(web);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setBlockNetworkLoads(true);
+        web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
+                Uri uri = r.getUrl();
+                if (uri != null) {
+                    String s = uri.toString();
+                    if (s.startsWith("tel:") || s.startsWith("https://wa.me/")) {
+                        try {
+                            awaitingActivityResult = true;
+                            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                        } catch (Exception ex) {
+                            awaitingActivityResult = false;
+                            msg("No hay una aplicación disponible para abrir este enlace.");
+                        }
+                    }
+                }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView w, String url) { deliver(); }
+        });
+        web.addJavascriptInterface(new Bridge(), "Android");
+        Cloud.schedule(this);
+        if (Build.VERSION.SDK_INT >= 33) {
+            backCallback = this::handleBackAction;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback
+            );
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        handleBackAction();
+    }
+
+    private void handleBackAction() {
+        if (!unlocked || web == null) {
+            finish();
+            return;
+        }
+        web.evaluateJavascript("typeof handleBack==='function' && handleBack()", result -> {
+            if (!"true".equals(result)) {
+                new AlertDialog.Builder(Main.this)
+                    .setTitle("Salir de Mis préstamos")
+                    .setMessage("¿Deseas cerrar la aplicación?")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Salir", (d, w) -> finish())
+                    .show();
+            }
+        });
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        b.putString("loan", loan);
+        b.putString("event", event);
+        if (camera != null) b.putString("camera", camera.getPath());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (unlocked) {
+            web.setVisibility(View.VISIBLE);
+            deliver();
+            return;
+        }
+        if (prompting) return;
+        boolean withinGrace = lastStoppedAt > 0 && (SystemClock.elapsedRealtime() - lastStoppedAt) < GRACE_MS;
+        if (awaitingActivityResult || withinGrace) {
+            awaitingActivityResult = false;
+            if (web.getUrl() != null) {
+                open();
+                return;
+            }
+        }
+        if (!getSystemService(KeyguardManager.class).isDeviceSecure()) {
+            access.openAfterDeviceCheck();
+            return;
+        }
+        prompting = true;
+        new BiometricPrompt.Builder(this)
+            .setTitle("Abrir Mis préstamos")
+            .setAllowedAuthenticators(32768 | 255)
+            .build()
+            .authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                @Override
+                public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
+                    prompting = false;
+                    access.openAfterDeviceCheck();
+                }
+
+                @Override
+                public void onAuthenticationError(int code, CharSequence s) {
+                    prompting = false;
+                    finish();
+                }
+            });
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        lastStoppedAt = SystemClock.elapsedRealtime();
+        access.dismiss();
+        if (!awaitingActivityResult) {
+            unlocked = false;
+        }
+        web.setVisibility(View.INVISIBLE);
+    }
+
+    void open() {
+        unlocked = true;
+        web.setVisibility(View.VISIBLE);
+        if (web.getUrl() == null) web.loadUrl("file:///android_asset/index.html");
+        else if (reloadOnOpen) { reloadOnOpen = false; web.reload(); }
+        else deliver();
+        portable.confirm();
+    }
+
+    void deliver() {
+        String pending = getPreferences(0).getString("pending", null);
+        if (!unlocked || pending == null) return;
+        web.evaluateJavascript("typeof attached==='function' && (attached(" + pending + "),true)", result -> {
+            if ("true".equals(result)) getPreferences(0).edit().remove("pending").commit();
+        });
+    }
+
+    void msg(String s) {
+        runOnUiThread(() -> Toast.makeText(this, s, Toast.LENGTH_LONG).show());
+    }
+
+    public class Bridge {
+        @JavascriptInterface public void exportCopy() { runOnUiThread(() -> portable.pick(true)); }
+        @JavascriptInterface public void importCopy() { runOnUiThread(() -> portable.pick(false)); }
+
+        @JavascriptInterface public void printReport() {
+            runOnUiThread(() -> {
+                if (!unlocked) return;
+                android.print.PrintManager manager = getSystemService(android.print.PrintManager.class);
+                manager.print("Reporte de préstamos", web.createPrintDocumentAdapter("Reporte de préstamos"), null);
+            });
+        }
+
+        @JavascriptInterface public void shareText(String title, String text) {
+            runOnUiThread(() -> {
+                if (!unlocked || text == null || text.isEmpty()) return;
+                Intent send = new Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, title == null ? "Mis préstamos" : title)
+                    .putExtra(Intent.EXTRA_TEXT, text);
+                try {
+                    awaitingActivityResult = true;
+                    startActivity(Intent.createChooser(send, title == null ? "Compartir" : title));
+                } catch (Exception ex) {
+                    awaitingActivityResult = false;
+                    msg("No se pudo abrir el menú para compartir.");
+                }
+            });
+        }
+
+        @JavascriptInterface public boolean initialSetupDone() { return getPreferences(0).getBoolean("initialSetupDone", false); }
+        @JavascriptInterface public boolean hasAccessPin() { return access.hasPin(); }
+        @JavascriptInterface public boolean finishInitialSetup() { return unlocked && getPreferences(0).edit().putBoolean("initialSetupDone", true).commit(); }
+        @JavascriptInterface public void configurePin() { runOnUiThread(() -> { if (unlocked) access.configure(); }); }
+
+        @JavascriptInterface public String read() {
+            if (!unlocked) throw new IllegalStateException();
+            try { return readLedger(Main.this); } catch (Exception e) { throw new IllegalStateException(e); }
+        }
+
+        @JavascriptInterface public boolean save(String data) {
+            if (!unlocked) return false;
+            try { writeLedger(Main.this, data); return true; } catch (Exception e) { return false; }
+        }
+
+        @JavascriptInterface public void attach(String l, String e) {
+            loan = l;
+            event = e;
+            runOnUiThread(() -> new AlertDialog.Builder(Main.this)
+                .setTitle("Adjuntar comprobante")
+                .setItems(new String[]{"Tomar foto", "Elegir imagen"}, (d, i) -> {
+                    try {
+                        awaitingActivityResult = true;
+                        if (i == 0) {
+                            camera = File.createTempFile("foto", ".jpg", getCacheDir());
+                            Uri uri = FileProvider.getUriForFile(Main.this, getPackageName() + ".files", camera);
+                            Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri);
+                            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                            startActivityForResult(intent, CAMERA);
+                        } else {
+                            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*"), PICK);
+                        }
+                    } catch (Exception ex) {
+                        awaitingActivityResult = false;
+                        msg("No se pudo abrir la cámara o galería.");
+                    }
+                }).show());
+        }
+
+        @JavascriptInterface public void photo(String name) {
+            if (name == null || !name.matches("[a-f0-9-]+[.]jpg")) return;
+            runOnUiThread(() -> {
+                File f = new File(getFilesDir(), name);
+                if (!f.exists()) { msg("El archivo del comprobante no se encuentra en este dispositivo."); return; }
+                ImageView image = new ImageView(Main.this);
+                image.setAdjustViewBounds(true);
+                image.setImageBitmap(BitmapFactory.decodeFile(f.getPath()));
+                new AlertDialog.Builder(Main.this).setView(image).setPositiveButton("Cerrar", null).show();
+            });
+        }
+
+        @JavascriptInterface public void connect() {
+            runOnUiThread(() -> {
+                awaitingActivityResult = true;
+                GoogleSignInOptions options = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                    .requestEmail()
+                    .requestScopes(new Scope(Cloud.SCOPE))
+                    .build();
+                startActivityForResult(GoogleSignIn.getClient(Main.this, options).getSignInIntent(), LOGIN);
+            });
+        }
+
+        @JavascriptInterface public void backup() { Cloud.now(Main.this); msg("Respaldo solicitado. Consulte su estado en Respaldo."); }
+        @JavascriptInterface public String status() { return Cloud.status(Main.this); }
+        @JavascriptInterface public void restore() {
+            Executors.newSingleThreadExecutor().execute(() -> {
+                try { new Cloud(Main.this).choose(Main.this); } catch (Exception e) { msg(e.getMessage()); }
+            });
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        awaitingActivityResult = false;
+        if (code == PortableCopy.EXPORT || code == PortableCopy.IMPORT) {
+            if (result == RESULT_OK && data != null && data.getData() != null) portable.chosen(code, data.getData());
+            return;
+        }
+        if (code == LOGIN) {
+            try {
+                GoogleSignIn.getSignedInAccountFromIntent(data).getResult(com.google.android.gms.common.api.ApiException.class);
+                msg("Cuenta conectada.");
+            } catch (Exception ex) {
+                msg("Google Drive no conectado. Revise la cuenta y la configuración OAuth.");
+            }
+            return;
+        }
+        if (result != RESULT_OK || (code != PICK && code != CAMERA)) return;
+        try {
+            Uri uri = code == PICK ? data.getData() : Uri.fromFile(camera);
+            Bitmap bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), uri), (dec, info, src) -> {
+                int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+                double ratio = Math.min(1, 1920.0 / Math.max(w, h));
+                dec.setTargetSize(Math.max(1, (int) (w * ratio)), Math.max(1, (int) (h * ratio)));
+            });
+            String name = UUID.randomUUID() + ".jpg";
+            try (FileOutputStream out = openFileOutput(name, MODE_PRIVATE)) {
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)) throw new IOException();
+            }
+            getPreferences(0).edit().putString("pending", JSONObject.quote(loan) + "," + JSONObject.quote(event) + "," + JSONObject.quote(name)).commit();
+            if (code == CAMERA && camera != null) camera.delete();
+            deliver();
+        } catch (Exception ex) {
+            msg("No se pudo guardar la imagen.");
+        }
+    }
+}

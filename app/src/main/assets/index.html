@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Mis préstamos</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <button id="backBtn" type="button" class="iconBtn backBtn" aria-label="Volver" onclick="handleBack()" hidden>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <img class="dollarLogo" src="dolar.png" alt="">
+    <span class="appTitle">Mis préstamos</span>
+    <button id="ownerShortcut" type="button" class="ownerBadge" aria-label="Abrir mi perfil" onclick="showProfile()" hidden></button>
+    <details class="options">
+      <summary aria-label="Opciones">⋮</summary>
+      <div>
+        <button type="button" onclick="this.closest('details').open=false;showProfile()">Mi perfil</button>
+        <button type="button" onclick="this.closest('details').open=false;missingReceipts()">Sin comprobante</button>
+        <button type="button" onclick="this.closest('details').open=false;backup()">Respaldo</button>
+        <button type="button" onclick="this.closest('details').open=false;Android.configurePin()">Configurar PIN de acceso</button>
+      </div>
+    </details>
+  </header>
+
+  <main id="view"></main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <nav aria-label="Navegación principal">
+    <button type="button" onclick="agenda()" data-tab="agenda">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      <span>Agenda</span>
+    </button>
+    <button type="button" onclick="clients()" data-tab="clients">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>Clientes</span>
+    </button>
+    <button type="button" onclick="reports()" data-tab="reports">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-6"/></svg>
+      <span>Reportes</span>
+    </button>
+  </nav>
+
+  <dialog id="dlg" class="sheetDialog" closedby="any" aria-labelledby="title">
+    <form id="form">
+      <div class="sheetHandle" aria-hidden="true"></div>
+      <div class="sheetHeader">
+        <h2 id="title"></h2>
+        <button type="button" class="iconBtn sheetClose" aria-label="Cerrar" onclick="closeDialog()">✕</button>
+      </div>
+      <div id="fields"></div>
+      <p id="error" role="alert"></p>
+      <footer>
+        <button type="button" onclick="closeDialog()">Cancelar</button>
+        <button type="submit" class="primary" id="submitBtn">Continuar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script src="ledger.js"></script>
+  <script src="app.js"></script>
+  <script src="report.js"></script>
+  <script src="profile.js"></script>
+</body>
+</html>
