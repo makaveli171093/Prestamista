@@ -309,7 +309,8 @@ function emptyState(titleText, subtitleText, ctaHtml = '') {
 function devCreditHtml() {
   return '<footer class="devCredit" aria-label="Desarrollado por HelpTech_LP">' +
     '<span>Desarrollado por:</span>' +
-    '<span class="devLogoBadge"><img src="helptech_lp.png" alt="HelpTech_LP" class="devLogo"></span>' +
+    '<img src="helptech_lp.png" alt="HelpTech_LP" class="devLogo devLogoLight">' +
+    '<img src="helptech_lp_dark.png" alt="HelpTech_LP" class="devLogo devLogoDark">' +
     '</footer>';
 }
 
@@ -1156,12 +1157,21 @@ function replan() {
 
 function backup() {
   tab('backup');
+  const sha1 = typeof Android.signingSha1 === 'function' ? Android.signingSha1() : '';
+  const pkg = typeof Android.appId === 'function' ? Android.appId() : 'bo.prestamos.local';
   view.innerHTML = '<h2>Respaldo</h2>' +
-    '<article><h3>Copia portátil (.zip)</h3><p>Guarda un archivo en Drive, tarjeta SD o USB. Incluye registros, historial y comprobantes.</p>' +
+    '<article><h3>Copia portátil (.zip)</h3><p>Guarda un archivo en la app de Drive, tarjeta SD o USB sin configuración adicional. Incluye registros, historial y comprobantes.</p>' +
     '<div class="cardActions">' + button('Guardar copia fuera del celular', 'Android.exportCopy()', 'primary') + button('Restaurar desde archivo', 'Android.importCopy()') + '</div></article>' +
     '<article><h3>Google Drive automático</h3><p>Cada dos días a las 23:00 · Bolivia</p>' +
     '<p class="metaMuted">' + esc(readableDates(Android.status()).replace(/(\d{4})T(\d{2}:\d{2})(?::[\d.]+)?/g, '$1 · $2')) + '</p>' +
-    '<div class="cardActions">' + button('Conectar Google Drive', 'Android.connect()') + button('Respaldar ahora', 'Android.backup()', 'primary') + button('Ver copias disponibles', 'Android.restore()') + '</div></article>' +
+    '<div class="cardActions">' + button('Conectar Google Drive', 'Android.connect()') + button('Respaldar ahora', 'Android.backup()', 'primary') + button('Ver copias disponibles', 'Android.restore()') + '</div>' +
+    '<details class="oauthGuide"><summary>Cómo habilitar Google Drive automático</summary>' +
+    '<p class="hintText">1. En Google Cloud Console habilita <b>Google Drive API</b>.<br>' +
+    '2. En Pantalla de consentimiento OAuth agrega el scope <code>drive.appdata</code> y tu correo como usuario de prueba.<br>' +
+    '3. Crea un cliente OAuth tipo <b>Android</b> con estos datos:</p>' +
+    '<p class="oauthData"><b>Paquete:</b> <code>' + esc(pkg) + '</code>' + (sha1 ? '<br><b>SHA-1:</b> <code>' + esc(sha1) + '</code>' : '') + '</p>' +
+    (sha1 && typeof Android.copyText === 'function' ? button('Copiar SHA-1', "Android.copyText('SHA-1','" + esc(sha1) + "')") : '') +
+    '</details></article>' +
     devCreditHtml();
 }
 

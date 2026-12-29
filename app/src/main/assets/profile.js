@@ -37,7 +37,8 @@ function showProfile() {
     esc(profileTone(p.tone)) + '">' + esc(initials(p.name)) + '</span><div><strong>' + esc(p.name) + '</strong>' +
     (p.business ? '<p>' + esc(p.business) + '</p>' : '') +
     (p.phone ? '<p>' + esc(p.phone) + '</p>' : '') +
-    '<p class="metaMuted">' + (p.showOnReport ? 'Visible en reportes' : 'Oculto en reportes') + '</p>' +
+    '<p class="metaMuted">' + (p.showOnReport ? 'Visible en reportes' : 'Oculto en reportes') +
+    ' · ' + (p.allowScreenshots ? 'Capturas permitidas' : 'Capturas bloqueadas') + '</p>' +
     '</div></article>' +
     '<div class="toolbarRow">' + button('Editar perfil', 'profileForm()', 'primary') + '</div>' +
     (typeof devCreditHtml === 'function' ? devCreditHtml() : '');
@@ -55,7 +56,9 @@ function profileForm(firstRun = false) {
       '<option' + (profileTone(p.tone) === t ? ' selected' : '') + '>' + t + '</option>'
     ).join('') + '</select></label>' +
     '<label class="receiptChoice"><input type="checkbox" name="showOnReport"' + (p.showOnReport ? ' checked' : '') +
-    '> Incluir mi nombre y negocio en los reportes</label><p id="ownerError" role="alert"></p>' +
+    '> Incluir mi nombre y negocio en los reportes</label>' +
+    '<label class="receiptChoice"><input type="checkbox" name="allowScreenshots"' + (p.allowScreenshots ? ' checked' : '') +
+    '> Permitir capturas de pantalla</label><p id="ownerError" role="alert"></p>' +
     '<div class="toolbarRow"><button type="submit" class="primary">Guardar perfil</button> ' +
     '<button type="button" onclick="' + (firstRun ? 'initialPinStep()' : p.name ? 'showProfile()' : 'agenda()') + '">' +
     (firstRun ? 'Ahora no' : 'Cancelar') + '</button></div></form>';
@@ -87,9 +90,13 @@ function storeOwner(data) {
     business: data.business.trim(),
     phone: data.phone.trim(),
     tone: profileTone(data.tone),
-    showOnReport: data.showOnReport === 'on'
+    showOnReport: data.showOnReport === 'on',
+    allowScreenshots: data.allowScreenshots === 'on'
   };
   save();
+  if (typeof Android !== 'undefined' && typeof Android.setAllowScreenshots === 'function') {
+    Android.setAllowScreenshots(state.profile.allowScreenshots);
+  }
 }
 
 refreshOwnerBadge();

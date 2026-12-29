@@ -2,6 +2,11 @@
 
 ## [2.1.0] — 2026-12-29
 
+### Capturas de pantalla, fusión del logotipo y guía OAuth (`Main.java`, `profile.js`, `app.js`, `style.css`)
+- **Capturas de pantalla configurables en *Mi perfil***: Nueva opción `Permitir capturas de pantalla` (`allowScreenshots`, desactivada por defecto) que activa o limpia `FLAG_SECURE` en tiempo real mediante `Bridge.setAllowScreenshots()`.
+- **Logotipo `HelpTech_LP` sin recuadro en ambos temas**: Eliminada la píldora blanca y generada la variante transparente `helptech_lp_dark.png` para modo oscuro, integrándose directamente sobre `#FBF8F3` y `#171615`.
+- **Asistente y diagnóstico OAuth de Google Drive**: `Main.java` informa el código real de error `ApiException` (ej. código `10`) y la pantalla *Respaldo* muestra el paquete y `SHA-1` real del certificado con botón **Copiar SHA-1**.
+
 ### Menú de opciones y tema Claro / Oscuro (`index.html`, `style.css`, `app.js`, `Main.java`)
 - **Cierre automático del menú `⋮`**: Ahora se cierra al tocar fuera del menú (`pointerdown`), presionar `Escape`/botón Atrás, abrir un modal o navegar entre pantallas (`tab()`).
 - **Selector de Modo claro / Modo oscuro**: Agregado dentro del menú `⋮` (`toggleTheme()`), sincronizado con `<meta name="color-scheme">`, CSS `:root[data-theme]`, persistencia en `ledger.json` y pantalla nativa de inicio (`Bridge.setTheme()`).

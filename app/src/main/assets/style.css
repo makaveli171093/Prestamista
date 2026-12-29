@@ -1021,19 +1021,27 @@ body.firstRun nav, body.firstRun .options, body.firstRun #ownerShortcut, body.fi
   color: var(--muted);
 }
 
-.devLogoBadge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: #FFFFFF;
-  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
-  border-radius: 12px;
-  padding: 6px 12px;
-  box-shadow: 0 2px 6px #1f19120f;
-}
-
 .devLogo {
   display: block;
-  height: 40px;
+  height: 44px;
   width: auto;
 }
+
+.devLogoDark { display: none; }
+:root[data-theme="dark"] .devLogoLight { display: none; }
+:root[data-theme="dark"] .devLogoDark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .devLogoLight { display: none; }
+  :root:not([data-theme="light"]) .devLogoDark { display: block; }
+}
+
+.oauthGuide { margin-top: 12px; }
+.oauthData {
+  font-size: .82rem;
+  background: var(--background);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.oauthGuide code { font-family: monospace; font-size: .8rem; }

@@ -267,3 +267,38 @@ test('Menú ⋮ se cierra al navegar o pulsar Atrás y alterna modo claro/oscuro
   assert.equal(savedTheme, 'auto');
   assert.equal(el.themeToggleBtn.textContent, 'Modo oscuro');
 });
+
+test('Perfil sincroniza permiso de capturas y Respaldo expone guía OAuth con SHA-1', () => {
+  let screenshotFlag = null;
+  let store = JSON.stringify({ clients: [], loans: [] });
+  const el = {};
+  const ctx = vm.createContext({
+    Date,
+    document: {
+      getElementById: k => (el[k] ??= { value: '', innerHTML: '', textContent: '', hidden: false, style: {}, dataset: {} }),
+      querySelectorAll: () => []
+    },
+    Android: {
+      read: () => store,
+      save: s => { store = s; return true; },
+      status: () => 'Sin copia',
+      signingSha1: () => 'FF:FA:EC:2C',
+      appId: () => 'bo.prestamos.local',
+      copyText: () => {},
+      setAllowScreenshots: v => { screenshotFlag = v; },
+      initialSetupDone: () => true
+    },
+    crypto: { randomUUID: require('node:crypto').randomUUID }
+  });
+  for (const file of ['ledger', 'app', 'profile']) {
+    vm.runInContext(fs.readFileSync(__dirname + '/../app/src/main/assets/' + file + '.js', 'utf8'), ctx);
+  }
+
+  ctx.storeOwner({ name: 'Jared', business: '', phone: '', tone: 'Arena', allowScreenshots: 'on' });
+  assert.equal(screenshotFlag, true);
+  assert.equal(JSON.parse(store).profile.allowScreenshots, true);
+
+  ctx.backup();
+  assert.match(el.view.innerHTML, /FF:FA:EC:2C/);
+  assert.match(el.view.innerHTML, /helptech_lp_dark\.png/);
+});

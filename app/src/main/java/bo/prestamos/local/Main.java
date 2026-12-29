@@ -3,9 +3,11 @@ package bo.prestamos.local;
 import android.app.*;
 import android.app.KeyguardManager;
 import android.content.*;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.content.res.Configuration;
 import android.graphics.*;
-import android.graphics.drawable.GradientDrawable;
 import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.*;
@@ -19,10 +21,13 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import androidx.core.content.FileProvider;
 import com.google.android.gms.auth.api.signin.*;
+import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.common.api.Scope;
 import org.json.JSONObject;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 
@@ -68,7 +73,9 @@ public class Main extends Activity {
     @Override
     public void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (!getPreferences(0).getBoolean("allowScreenshots", false)) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
         if (b != null) {
             loan = b.getString("loan");
             event = b.getString("event");
@@ -160,20 +167,11 @@ public class Main extends Activity {
         capLp.bottomMargin = dp(6);
         devBlock.addView(devCaption, capLp);
 
-        FrameLayout logoPill = new FrameLayout(this);
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setColor(0xFFFFFFFF);
-        pillBg.setCornerRadius(dp(12));
-        pillBg.setStroke(dp(1), isDark ? 0xFF3A3530 : 0xFFE5DDD2);
-        logoPill.setBackground(pillBg);
-        logoPill.setPadding(dp(12), dp(6), dp(12), dp(6));
-
         ImageView devLogo = new ImageView(this);
-        devLogo.setImageResource(R.drawable.helptech_lp);
+        devLogo.setImageResource(isDark ? R.drawable.helptech_lp_dark : R.drawable.helptech_lp);
         devLogo.setAdjustViewBounds(true);
         devLogo.setContentDescription("HelpTech_LP");
-        logoPill.addView(devLogo, new FrameLayout.LayoutParams(-2, dp(42)));
-        devBlock.addView(logoPill, new LinearLayout.LayoutParams(-2, -2));
+        devBlock.addView(devLogo, new FrameLayout.LayoutParams(-2, dp(44)));
 
         FrameLayout.LayoutParams devLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         devLp.bottomMargin = dp(28);
@@ -309,6 +307,39 @@ public class Main extends Activity {
                 getPreferences(0).edit().putString("theme", theme).apply();
             }
         }
+        @JavascriptInterface public void setAllowScreenshots(boolean allow) {
+            getPreferences(0).edit().putBoolean("allowScreenshots", allow).apply();
+            runOnUiThread(() -> {
+                if (allow) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            });
+        }
+        @JavascriptInterface public String signingSha1() {
+            try {
+                PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+                Signature[] sigs = info.signingInfo != null ? info.signingInfo.getApkContentsSigners() : null;
+                if (sigs == null || sigs.length == 0) return "";
+                byte[] digest = MessageDigest.getInstance("SHA-1").digest(sigs[0].toByteArray());
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < digest.length; i++) {
+                    if (i > 0) sb.append(':');
+                    sb.append(String.format(Locale.ROOT, "%02X", digest[i]));
+                }
+                return sb.toString();
+            } catch (Exception e) {
+                return "";
+            }
+        }
+        @JavascriptInterface public String appId() { return getPackageName(); }
+        @JavascriptInterface public void copyText(String label, String text) {
+            runOnUiThread(() -> {
+                ClipboardManager cm = getSystemService(ClipboardManager.class);
+                if (cm != null && text != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText(label == null ? "Texto" : label, text));
+                    msg("Copiado al portapapeles.");
+                }
+            });
+        }
         @JavascriptInterface public boolean hasAccessPin() { return access.hasPin(); }
         @JavascriptInterface public boolean finishInitialSetup() { return unlocked && getPreferences(0).edit().putBoolean("initialSetupDone", true).commit(); }
         @JavascriptInterface public void configurePin() { runOnUiThread(() -> { if (unlocked) access.configure(); }); }
@@ -389,8 +420,15 @@ public class Main extends Activity {
         }
         if (code == LOGIN) {
             try {
-                GoogleSignIn.getSignedInAccountFromIntent(data).getResult(com.google.android.gms.common.api.ApiException.class);
+                GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
                 msg("Cuenta conectada.");
+            } catch (ApiException ex) {
+                int sc = ex.getStatusCode();
+                if (sc == 10) msg("Error OAuth (10): registra el paquete y SHA-1 en Google Cloud.");
+                else if (sc == 12501) msg("Inicio de sesión cancelado.");
+                else if (sc == 7) msg("Sin conexión a internet para conectar Google Drive.");
+                else if (sc == 12500) msg("Error OAuth (12500): revisa la pantalla de consentimiento y usuarios de prueba.");
+                else msg("Google Drive no conectado (código " + sc + ").");
             } catch (Exception ex) {
                 msg("Google Drive no conectado. Revise la cuenta y la configuración OAuth.");
             }
