@@ -39,7 +39,8 @@ function showProfile() {
     (p.phone ? '<p>' + esc(p.phone) + '</p>' : '') +
     '<p class="metaMuted">' + (p.showOnReport ? 'Visible en reportes' : 'Oculto en reportes') + '</p>' +
     '</div></article>' +
-    '<div class="toolbarRow">' + button('Editar perfil', 'profileForm()', 'primary') + '</div>';
+    '<div class="toolbarRow">' + button('Editar perfil', 'profileForm()', 'primary') + '</div>' +
+    (typeof devCreditHtml === 'function' ? devCreditHtml() : '');
 }
 
 function profileForm(firstRun = false) {

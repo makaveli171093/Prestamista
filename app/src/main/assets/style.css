@@ -968,3 +968,37 @@ header .ownerBadge:not([hidden]) + .options { margin-left: 0; }
 .searchIcon span { position: relative; width: 16px; height: 16px; border: 2px solid currentColor; border-radius: 50%; transform: translate(-2px, -2px); }
 .searchIcon span::after { content: ''; position: absolute; right: -7px; bottom: -4px; width: 9px; height: 2px; background: currentColor; transform: rotate(45deg); border-radius: 2px; }
 body.firstRun nav, body.firstRun .options, body.firstRun #ownerShortcut, body.firstRun #backBtn { display: none; }
+
+.devCredit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 28px auto 8px;
+  padding: 6px 0;
+  text-align: center;
+}
+
+.devCredit > span:first-child {
+  font-size: .74rem;
+  letter-spacing: .02em;
+  color: var(--muted);
+}
+
+.devLogoBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #FFFFFF;
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  border-radius: 12px;
+  padding: 6px 12px;
+  box-shadow: 0 2px 6px #1f19120f;
+}
+
+.devLogo {
+  display: block;
+  height: 40px;
+  width: auto;
+}

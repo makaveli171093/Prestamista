@@ -3,12 +3,15 @@ package bo.prestamos.local;
 import android.app.*;
 import android.app.KeyguardManager;
 import android.content.*;
+import android.content.res.Configuration;
 import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
 import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.*;
 import android.provider.MediaStore;
 import android.util.AtomicFile;
+import android.util.TypedValue;
 import android.view.*;
 import android.webkit.*;
 import android.widget.*;
@@ -73,9 +76,11 @@ public class Main extends Activity {
         }
         portable = new PortableCopy(this);
         access = new PinAccess(this);
+        FrameLayout root = buildLaunchContainer();
         web = new WebView(this);
         web.setVisibility(View.INVISIBLE);
-        setContentView(web);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setBlockNetworkLoads(true);
         web.setWebChromeClient(new WebChromeClient());
@@ -109,6 +114,69 @@ public class Main extends Activity {
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback
             );
         }
+    }
+
+    private int dp(int value) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    }
+
+    private FrameLayout buildLaunchContainer() {
+        boolean isDark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(isDark ? 0xFF171615 : 0xFFFBF8F3);
+
+        LinearLayout centerBrand = new LinearLayout(this);
+        centerBrand.setOrientation(LinearLayout.VERTICAL);
+        centerBrand.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView appIcon = new ImageView(this);
+        appIcon.setImageResource(R.drawable.arena_dolar);
+        appIcon.setAdjustViewBounds(true);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(64), dp(64));
+        iconLp.bottomMargin = dp(10);
+        centerBrand.addView(appIcon, iconLp);
+
+        TextView appLabel = new TextView(this);
+        appLabel.setText("Mis préstamos");
+        appLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        appLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        appLabel.setTextColor(isDark ? 0xFFF1EEEB : 0xFF2A2520);
+        centerBrand.addView(appLabel);
+
+        FrameLayout.LayoutParams centerLp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        centerLp.topMargin = dp(88);
+        root.addView(centerBrand, centerLp);
+
+        LinearLayout devBlock = new LinearLayout(this);
+        devBlock.setOrientation(LinearLayout.VERTICAL);
+        devBlock.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        TextView devCaption = new TextView(this);
+        devCaption.setText("Desarrollado por:");
+        devCaption.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        devCaption.setTextColor(isDark ? 0xFFB8AEA2 : 0xFF675E54);
+        LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(-2, -2);
+        capLp.bottomMargin = dp(6);
+        devBlock.addView(devCaption, capLp);
+
+        FrameLayout logoPill = new FrameLayout(this);
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(0xFFFFFFFF);
+        pillBg.setCornerRadius(dp(12));
+        pillBg.setStroke(dp(1), isDark ? 0xFF3A3530 : 0xFFE5DDD2);
+        logoPill.setBackground(pillBg);
+        logoPill.setPadding(dp(12), dp(6), dp(12), dp(6));
+
+        ImageView devLogo = new ImageView(this);
+        devLogo.setImageResource(R.drawable.helptech_lp);
+        devLogo.setAdjustViewBounds(true);
+        devLogo.setContentDescription("HelpTech_LP");
+        logoPill.addView(devLogo, new FrameLayout.LayoutParams(-2, dp(42)));
+        devBlock.addView(logoPill, new LinearLayout.LayoutParams(-2, -2));
+
+        FrameLayout.LayoutParams devLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        devLp.bottomMargin = dp(28);
+        root.addView(devBlock, devLp);
+        return root;
     }
 
     @Override

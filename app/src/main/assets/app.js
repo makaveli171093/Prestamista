@@ -239,6 +239,13 @@ function emptyState(titleText, subtitleText, ctaHtml = '') {
     '</div><strong>' + esc(titleText) + '</strong><p>' + esc(subtitleText) + '</p>' + ctaHtml + '</article>';
 }
 
+function devCreditHtml() {
+  return '<footer class="devCredit" aria-label="Desarrollado por HelpTech_LP">' +
+    '<span>Desarrollado por:</span>' +
+    '<span class="devLogoBadge"><img src="helptech_lp.png" alt="HelpTech_LP" class="devLogo"></span>' +
+    '</footer>';
+}
+
 function agenda(week = false) {
   tab('agenda');
   const day = today();
@@ -315,7 +322,8 @@ function agenda(week = false) {
     '</div>' +
     (week
       ? '<p>Desde mañana hasta ' + dateText(limit) + '</p>' + list('Por cobrar · ' + bs(expected), groups.week, 'week')
-      : noDueToday || (list('Vencidos', groups.late, 'late') + list('Para hoy', groups.today, 'today')));
+      : noDueToday || (list('Vencidos', groups.late, 'late') + list('Para hoy', groups.today, 'today'))) +
+    devCreditHtml();
 
   for (const listEl of view.querySelectorAll?.('.staggerList') || []) applyStagger(listEl);
   syncProgressRing(view);
@@ -1086,7 +1094,8 @@ function backup() {
     '<div class="cardActions">' + button('Guardar copia fuera del celular', 'Android.exportCopy()', 'primary') + button('Restaurar desde archivo', 'Android.importCopy()') + '</div></article>' +
     '<article><h3>Google Drive automático</h3><p>Cada dos días a las 23:00 · Bolivia</p>' +
     '<p class="metaMuted">' + esc(readableDates(Android.status()).replace(/(\d{4})T(\d{2}:\d{2})(?::[\d.]+)?/g, '$1 · $2')) + '</p>' +
-    '<div class="cardActions">' + button('Conectar Google Drive', 'Android.connect()') + button('Respaldar ahora', 'Android.backup()', 'primary') + button('Ver copias disponibles', 'Android.restore()') + '</div></article>';
+    '<div class="cardActions">' + button('Conectar Google Drive', 'Android.connect()') + button('Respaldar ahora', 'Android.backup()', 'primary') + button('Ver copias disponibles', 'Android.restore()') + '</div></article>' +
+    devCreditHtml();
 }
 
 agenda();

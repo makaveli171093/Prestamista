@@ -198,6 +198,8 @@ test('Propuesta UI open-ui: anillos de progreso, avatares y controles rápidos d
   app.env.agenda();
   assert.match(app.el.view.innerHTML, /class="progressRing onHero"/);
   assert.match(app.el.view.innerHTML, /Cartera al día: 0%/);
+  assert.match(app.el.view.innerHTML, /Desarrollado por:/);
+  assert.match(app.el.view.innerHTML, /helptech_lp\.png/);
 
   app.env.clients();
   assert.match(app.el.clientResults.innerHTML, /class="clientAvatar danger"[^>]*>ML</);

@@ -2,6 +2,11 @@
 
 ## [2.1.0] — 2026-12-29
 
+### Marca del desarrollador (`Main.java`, `app.js`, `profile.js`, `style.css`)
+- **Logo `HelpTech_LP`** optimizado y recortado sin márgenes sobrantes (`res/drawable-nodpi/helptech_lp.png` y `assets/helptech_lp.png`).
+- **Pantalla nativa de inicio y desbloqueo**: Fondo con identidad *Arena*, ícono de la app arriba y bloque inferior centrado no invasivo `"Desarrollado por:"` con el logotipo legible sobre píldora blanca.
+- **Pie discreto en la interfaz**: Integrado al final de *Agenda*, *Mi perfil* y *Respaldo* sin interferir con la navegación ni con reportes PDF.
+
 ### Acceso y primer inicio (`Main.java`, `PinAccess.java`)
 - **Acceso directo solo con el PIN de la app**: Se eliminó el prompt obligatorio del bloqueo del celular (`BiometricPrompt`) al abrir/reanudar la aplicación; ahora solicita únicamente el PIN de 4 dígitos propio de *Mis préstamos*.
 - **Configuración inicial obligatoria del PIN**: En la primera instalación (cuando aún no existe un PIN guardado), `PinAccess.openWithAppPin()` solicita configurar y confirmar el PIN de acceso de inmediato antes de abrir la cartera.
