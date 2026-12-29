@@ -1,6 +1,7 @@
 .gradle/
 build/
 app/build/
+dist-web/
 local.properties
 *.apk
 *.ap_

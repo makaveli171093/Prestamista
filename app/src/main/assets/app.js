@@ -1157,6 +1157,16 @@ function replan() {
 
 function backup() {
   tab('backup');
+  if (Android.isWeb) {
+    view.innerHTML = '<h2>Respaldo</h2>' +
+      '<article><h3>Copia portátil (.zip)</h3>' +
+      '<p>Exporta o restaura tus clientes, préstamos, historial y comprobantes en un archivo <code>.zip</code> 100% compatible con la versión Android.</p>' +
+      '<div class="cardActions">' + button('Descargar respaldo (.zip)', 'Android.exportCopy()', 'primary') + button('Restaurar desde archivo (.zip)', 'Android.importCopy()') + '</div></article>' +
+      '<article><h3>Almacenamiento en navegador</h3>' +
+      '<p class="metaMuted">Tus registros se guardan localmente en este navegador (LocalStorage + IndexedDB) y funcionan sin conexión. Descarga copias periódicas para guardarlas en tu Google Drive o pasarlas a tu teléfono.</p></article>' +
+      devCreditHtml();
+    return;
+  }
   const sha1 = typeof Android.signingSha1 === 'function' ? Android.signingSha1() : '';
   const pkg = typeof Android.appId === 'function' ? Android.appId() : 'bo.prestamos.local';
   view.innerHTML = '<h2>Respaldo</h2>' +

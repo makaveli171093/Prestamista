@@ -33,12 +33,13 @@ function showProfile() {
   if (typeof tab === 'function') tab('profile');
   const p = state.profile;
   if (!p?.name) { profileForm(); return; }
+  const isWeb = typeof Android !== 'undefined' && !!Android.isWeb;
   view.innerHTML = '<h2>Mi perfil</h2><article class="profileCard"><span class="ownerBadge" data-tone="' +
     esc(profileTone(p.tone)) + '">' + esc(initials(p.name)) + '</span><div><strong>' + esc(p.name) + '</strong>' +
     (p.business ? '<p>' + esc(p.business) + '</p>' : '') +
     (p.phone ? '<p>' + esc(p.phone) + '</p>' : '') +
     '<p class="metaMuted">' + (p.showOnReport ? 'Visible en reportes' : 'Oculto en reportes') +
-    ' · ' + (p.allowScreenshots ? 'Capturas permitidas' : 'Capturas bloqueadas') + '</p>' +
+    (isWeb ? '' : ' · ' + (p.allowScreenshots ? 'Capturas permitidas' : 'Capturas bloqueadas')) + '</p>' +
     '</div></article>' +
     '<div class="toolbarRow">' + button('Editar perfil', 'profileForm()', 'primary') + '</div>' +
     (typeof devCreditHtml === 'function' ? devCreditHtml() : '');
@@ -47,6 +48,7 @@ function showProfile() {
 function profileForm(firstRun = false) {
   if (typeof tab === 'function' && !firstRun) tab('profile');
   const p = state.profile || {};
+  const isWeb = typeof Android !== 'undefined' && !!Android.isWeb;
   view.innerHTML = '<h2>' + (firstRun ? 'Configura tu perfil' : p.name ? 'Editar perfil' : 'Crear mi perfil') + '</h2>' +
     '<form id="ownerForm">' +
     field('name', 'Tu nombre', 'text', p.name) +
@@ -57,8 +59,9 @@ function profileForm(firstRun = false) {
     ).join('') + '</select></label>' +
     '<label class="receiptChoice"><input type="checkbox" name="showOnReport"' + (p.showOnReport ? ' checked' : '') +
     '> Incluir mi nombre y negocio en los reportes</label>' +
-    '<label class="receiptChoice"><input type="checkbox" name="allowScreenshots"' + (p.allowScreenshots ? ' checked' : '') +
-    '> Permitir capturas de pantalla</label><p id="ownerError" role="alert"></p>' +
+    (isWeb ? '' : '<label class="receiptChoice"><input type="checkbox" name="allowScreenshots"' + (p.allowScreenshots ? ' checked' : '') +
+    '> Permitir capturas de pantalla</label>') +
+    '<p id="ownerError" role="alert"></p>' +
     '<div class="toolbarRow"><button type="submit" class="primary">Guardar perfil</button> ' +
     '<button type="button" onclick="' + (firstRun ? 'initialPinStep()' : p.name ? 'showProfile()' : 'agenda()') + '">' +
     (firstRun ? 'Ahora no' : 'Cancelar') + '</button></div></form>';
