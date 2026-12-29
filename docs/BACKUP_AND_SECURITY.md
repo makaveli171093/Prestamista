@@ -9,17 +9,18 @@
 
 ---
 
-## 2. Control de acceso (Biometría + PIN)
+## 2. Control de acceso (PIN de la aplicación)
 
-- **Bloqueo del dispositivo**: Al reanudar la actividad (`onResume`), si el dispositivo tiene pantalla de bloqueo configurada (`KeyguardManager.isDeviceSecure()`), se exige `BiometricPrompt` (`BIOMETRIC_STRONG | DEVICE_CREDENTIAL`).
-- **PIN secundario de 4 dígitos (`PinAccess.java`)**:
+- **Acceso directo con PIN propio**: Al abrir o reanudar la aplicación (`onResume`), se solicita **únicamente el PIN de 4 dígitos de la aplicación** (`PinAccess.openWithAppPin()`), sin pedir el bloqueo del teléfono por separado.
+- **Configuración obligatoria en el primer inicio**: Si es la primera instalación y aún no existe un PIN guardado (`!hasPin()`), `PinAccess` solicita inmediatamente crear y confirmar un PIN de 4 dígitos antes de mostrar los datos.
+- **Cifrado y protección contra fuerza bruta (`PinAccess.java`)**:
   - Derivado con `PBKDF2WithHmacSHA256` (120,000 iteraciones, 256 bits) y salt aleatorio de 16 bytes (`SecureRandom`).
   - Verificación en tiempo constante (`MessageDigest.isEqual`).
   - Límite de intentos: bloqueo temporal de 60 segundos cada 5 intentos fallidos.
-- **Recuperación segura sin contraseñas maestras**: Se eliminó el código fijo anterior; al pulsar *"Olvidé mi PIN"*, la app solicita una re-autenticación explícita mediante `BiometricPrompt` con credenciales del dispositivo antes de permitir definir un nuevo PIN.
+- **Recuperación segura mediante dispositivo**: Si el usuario pulsa *"Olvidé mi PIN"*, la app solicita únicamente en ese caso autenticación biométrica o bloqueo del dispositivo (`BiometricPrompt` con `BIOMETRIC_STRONG | DEVICE_CREDENTIAL`) para autorizar la creación de un nuevo PIN.
 - **Fluidez en cámara y cambios breves de app**:
-  - La bandera `awaitingActivityResult` evita exigir doble autenticación cuando el usuario regresa de tomar una foto (`CAMERA`), elegir una imagen (`PICK`), exportar/importar `.zip` (`EXPORT`/`IMPORT`) o conectar Google Drive (`LOGIN`).
-  - Una ventana de gracia de `20 segundos` (`GRACE_MS = 20_000L`) permite consultar brevemente WhatsApp o la calculadora sin perder el ritmo, manteniendo oculto el `WebView` (`View.INVISIBLE`) mientras la app está en segundo plano.
+  - La bandera `awaitingActivityResult` evita exigir el PIN de nuevo cuando el usuario regresa de tomar una foto (`CAMERA`), elegir una imagen (`PICK`), exportar/importar `.zip` (`EXPORT`/`IMPORT`) o conectar Google Drive (`LOGIN`).
+  - Una ventana de gracia de `20 segundos` (`GRACE_MS = 20_000L`) —activa únicamente cuando la app ya estaba desbloqueada antes de ir a segundo plano— permite consultar brevemente WhatsApp o la calculadora sin perder el ritmo, manteniendo oculto el `WebView` (`View.INVISIBLE`).
 
 ---
 

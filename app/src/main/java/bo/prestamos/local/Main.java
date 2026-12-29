@@ -167,43 +167,24 @@ public class Main extends Activity {
                 return;
             }
         }
-        if (!getSystemService(KeyguardManager.class).isDeviceSecure()) {
-            access.openAfterDeviceCheck();
-            return;
-        }
-        prompting = true;
-        new BiometricPrompt.Builder(this)
-            .setTitle("Abrir Mis préstamos")
-            .setAllowedAuthenticators(32768 | 255)
-            .build()
-            .authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
-                @Override
-                public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
-                    prompting = false;
-                    access.openAfterDeviceCheck();
-                }
-
-                @Override
-                public void onAuthenticationError(int code, CharSequence s) {
-                    prompting = false;
-                    finish();
-                }
-            });
+        access.openWithAppPin();
     }
 
     @Override
     protected void onStop() {
         super.onStop();
-        lastStoppedAt = SystemClock.elapsedRealtime();
+        boolean wasUnlocked = unlocked;
         access.dismiss();
         if (!awaitingActivityResult) {
             unlocked = false;
         }
+        lastStoppedAt = wasUnlocked ? SystemClock.elapsedRealtime() : 0;
         web.setVisibility(View.INVISIBLE);
     }
 
     void open() {
         unlocked = true;
+        lastStoppedAt = 0;
         web.setVisibility(View.VISIBLE);
         if (web.getUrl() == null) web.loadUrl("file:///android_asset/index.html");
         else if (reloadOnOpen) { reloadOnOpen = false; web.reload(); }

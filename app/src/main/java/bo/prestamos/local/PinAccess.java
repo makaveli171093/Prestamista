@@ -49,7 +49,7 @@ final class PinAccess {
         return MessageDigest.isEqual(expected, derive(pin, salt));
     }
 
-    private void prompt(String title, boolean recovery, Consumer<String> action) {
+    private void prompt(String title, String message, boolean recovery, Consumer<String> action) {
         dismiss();
         EditText input = new EditText(activity);
         input.setSingleLine();
@@ -65,6 +65,7 @@ final class PinAccess {
             .setView(box)
             .setPositiveButton("Continuar", null)
             .setNegativeButton("Cancelar", (d, w) -> cancel());
+        if (message != null && !message.isEmpty()) builder.setMessage(message);
         if (recovery) builder.setNeutralButton("Olvidé mi PIN", (d, w) -> recover());
         dialog = builder.create();
         dialog.setOnCancelListener(d -> cancel());
@@ -88,7 +89,7 @@ final class PinAccess {
     }
 
     private void authenticate(String title, boolean recovery, Runnable next) {
-        prompt(title, recovery, pin -> {
+        prompt(title, null, recovery, pin -> {
             long now = System.currentTimeMillis();
             if (now < prefs.getLong("wait", 0)) {
                 activity.msg("Espere un minuto antes de volver a intentar.");
@@ -106,9 +107,9 @@ final class PinAccess {
         });
     }
 
-    void openAfterDeviceCheck() {
-        if (!prefs.contains("hash")) {
-            activity.open();
+    void openWithAppPin() {
+        if (!hasPin()) {
+            newPin("Configurar PIN de acceso", "Primer inicio: crea un PIN de 4 dígitos para abrir Mis préstamos.");
             return;
         }
         authenticate("PIN de Mis préstamos", true, activity::open);
@@ -117,8 +118,8 @@ final class PinAccess {
     boolean hasPin() { return prefs.contains("hash"); }
 
     void configure() {
-        if (prefs.contains("hash")) authenticate("PIN actual", false, this::newPin);
-        else newPin();
+        if (hasPin()) authenticate("PIN actual", false, () -> newPin("Nuevo PIN de acceso", null));
+        else newPin("Nuevo PIN de acceso", null);
     }
 
     private void recover() {
@@ -138,20 +139,20 @@ final class PinAccess {
                 @Override
                 public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
                     activity.prompting = false;
-                    newPin();
+                    newPin("Nuevo PIN de acceso", null);
                 }
 
                 @Override
                 public void onAuthenticationError(int code, CharSequence s) {
                     activity.prompting = false;
-                    openAfterDeviceCheck();
+                    openWithAppPin();
                 }
             });
     }
 
-    private void newPin() {
-        prompt("Nuevo PIN de acceso", false, first -> {
-            prompt("Repita el nuevo PIN", false, second -> {
+    private void newPin(String title, String message) {
+        prompt(title, message, false, first -> {
+            prompt("Repita el nuevo PIN", null, false, second -> {
                 if (!first.equals(second)) {
                     activity.msg("Los PIN no coinciden.");
                     return;

@@ -1,5 +1,13 @@
 # Historial de cambios (Changelog)
 
+## [2.1.0] — 2026-12-29
+
+### Acceso y primer inicio (`Main.java`, `PinAccess.java`)
+- **Acceso directo solo con el PIN de la app**: Se eliminó el prompt obligatorio del bloqueo del celular (`BiometricPrompt`) al abrir/reanudar la aplicación; ahora solicita únicamente el PIN de 4 dígitos propio de *Mis préstamos*.
+- **Configuración inicial obligatoria del PIN**: En la primera instalación (cuando aún no existe un PIN guardado), `PinAccess.openWithAppPin()` solicita configurar y confirmar el PIN de acceso de inmediato antes de abrir la cartera.
+- **Recuperación de PIN bajo demanda**: `BiometricPrompt` se conserva exclusivamente para verificar al propietario si pulsa *"Olvidé mi PIN"*.
+- **Seguridad en ventana de gracia**: `lastStoppedAt` solo se registra cuando la app estaba desbloqueada, impidiendo que un intento cancelado de recuperación reutilice la ventana de 20 s.
+
 ## [2.0.0] — 2026-12-28
 
 ### Seguridad y capa nativa Android (`java/bo/prestamos/local/`)
