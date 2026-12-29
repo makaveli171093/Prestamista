@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
   <title>Mis préstamos</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -14,13 +15,14 @@
     <img class="dollarLogo" src="dolar.png" alt="">
     <span class="appTitle">Mis préstamos</span>
     <button id="ownerShortcut" type="button" class="ownerBadge" aria-label="Abrir mi perfil" onclick="showProfile()" hidden></button>
-    <details class="options">
+    <details class="options" id="optionsMenu">
       <summary aria-label="Opciones">⋮</summary>
       <div>
-        <button type="button" onclick="this.closest('details').open=false;showProfile()">Mi perfil</button>
-        <button type="button" onclick="this.closest('details').open=false;missingReceipts()">Sin comprobante</button>
-        <button type="button" onclick="this.closest('details').open=false;backup()">Respaldo</button>
-        <button type="button" onclick="this.closest('details').open=false;Android.configurePin()">Configurar PIN de acceso</button>
+        <button type="button" onclick="closeOptionsMenu();showProfile()">Mi perfil</button>
+        <button type="button" onclick="closeOptionsMenu();missingReceipts()">Sin comprobante</button>
+        <button type="button" onclick="closeOptionsMenu();backup()">Respaldo</button>
+        <button type="button" id="themeToggleBtn" onclick="toggleTheme()">Modo oscuro</button>
+        <button type="button" onclick="closeOptionsMenu();Android.configurePin()">Configurar PIN de acceso</button>
       </div>
     </details>
   </header>

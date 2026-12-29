@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --background: #FBF8F3;
   --surface: #F1ECE4;
   --surface-strong: #E8DFD3;
@@ -30,8 +30,42 @@
   font: 16px/1.45 Roboto, Arial, sans-serif;
 }
 
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #171615;
+  --surface: #252423;
+  --surface-strong: #312E2B;
+  --primary: #F1E6DB;
+  --accent: #C6BBAB;
+  --text: #F1EEEB;
+  --muted: #B8AEA2;
+  --success: #4ADE80;
+  --success-bg: #143622;
+  --warning: #FBBF24;
+  --warning-bg: #3D2B10;
+  --error: #F87171;
+  --error-bg: #3E1818;
+  --info: #60A5FA;
+  --info-bg: #172B49;
+  --line: #514d48;
+  --button-fill: linear-gradient(180deg, #302c28, #39332e);
+  --button-rim: #61584e;
+  --button-raised: inset 0 1px 0 #fff1db26, inset 0 -1px 0 #fff1db12, 0 2px 4px #0003;
+  --button-active-fill: linear-gradient(180deg, #bcae9e, #d3c6b7);
+  --button-active-rim: #d9cbbd;
+  --button-active-text: #2a2520;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --background: #171615;
     --surface: #252423;
@@ -340,8 +374,9 @@ progress.progressRing.onHero {
 .heroGrid .heroAlert b {
   color: #FCA5A5;
 }
+:root[data-theme="dark"] .heroGrid .heroAlert b { color: #991B1B; }
 @media (prefers-color-scheme: dark) {
-  .heroGrid .heroAlert b { color: #991B1B; }
+  :root:not([data-theme="light"]) .heroGrid .heroAlert b { color: #991B1B; }
 }
 
 /* Segmented Control (open-ui tag) */

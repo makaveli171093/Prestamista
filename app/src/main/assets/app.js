@@ -133,6 +133,7 @@ function hideToast() {
 }
 
 function edit(label, html, submit, submitLabel = 'Continuar') {
+  closeOptionsMenu();
   form.oninput = null;
   form.onchange = null;
   title.textContent = label;
@@ -194,7 +195,68 @@ function loanStats(l, day) {
   return { pending, capitalPending, interestPending, overdue, totalRows, pendingRows, principal, paidCapital, pct, status };
 }
 
+function closeOptionsMenu() {
+  const menu = document.getElementById('optionsMenu');
+  if (menu && 'open' in menu) menu.open = false;
+}
+
+function systemPrefersDark() {
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)')?.matches;
+}
+
+function effectiveTheme() {
+  if (state.theme === 'dark' || state.theme === 'light') return state.theme;
+  return systemPrefersDark() ? 'dark' : 'light';
+}
+
+function applyTheme() {
+  const root = document.documentElement;
+  const meta = document.querySelector?.('meta[name="color-scheme"]');
+  const stored = state.theme === 'dark' || state.theme === 'light' ? state.theme : null;
+  if (root?.dataset) {
+    if (stored) root.dataset.theme = stored;
+    else delete root.dataset.theme;
+  }
+  if (meta) meta.content = stored || 'light dark';
+  const btn = document.getElementById('themeToggleBtn');
+  if (btn) {
+    const darkNow = effectiveTheme() === 'dark';
+    btn.textContent = darkNow ? 'Modo claro' : 'Modo oscuro';
+    btn.setAttribute?.('aria-label', darkNow ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+  }
+}
+
+function toggleTheme() {
+  const target = effectiveTheme() === 'dark' ? 'light' : 'dark';
+  const matchesSystem = (target === 'dark') === systemPrefersDark();
+  if (matchesSystem) delete state.theme;
+  else state.theme = target;
+  save();
+  applyTheme();
+  if (typeof Android.setTheme === 'function') Android.setTheme(state.theme || 'auto');
+  closeOptionsMenu();
+  showToast(target === 'dark' ? 'Modo oscuro activado.' : 'Modo claro activado.');
+}
+
+if (typeof document.addEventListener === 'function') {
+  document.addEventListener('pointerdown', e => {
+    const menu = document.getElementById('optionsMenu');
+    if (menu?.open && !menu.contains(e.target)) menu.open = false;
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeOptionsMenu();
+  });
+}
+
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  mq.addEventListener?.('change', applyTheme);
+}
+
+applyTheme();
+
 function tab(name) {
+  closeOptionsMenu();
   currentTab = name;
   const isMain = ['agenda', 'clients', 'reports'].includes(name);
   if (isMain) lastMainTab = name;
@@ -207,6 +269,11 @@ function tab(name) {
 }
 
 function handleBack() {
+  const menu = document.getElementById('optionsMenu');
+  if (menu?.open) {
+    closeOptionsMenu();
+    return true;
+  }
   if (dlg && dlg.open) {
     closeDialog();
     return true;

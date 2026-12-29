@@ -121,7 +121,9 @@ public class Main extends Activity {
     }
 
     private FrameLayout buildLaunchContainer() {
-        boolean isDark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        String prefTheme = getPreferences(0).getString("theme", "auto");
+        boolean isDark = "dark".equals(prefTheme) || (!"light".equals(prefTheme)
+            && (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(isDark ? 0xFF171615 : 0xFFFBF8F3);
 
@@ -302,6 +304,11 @@ public class Main extends Activity {
         }
 
         @JavascriptInterface public boolean initialSetupDone() { return getPreferences(0).getBoolean("initialSetupDone", false); }
+        @JavascriptInterface public void setTheme(String theme) {
+            if ("light".equals(theme) || "dark".equals(theme) || "auto".equals(theme)) {
+                getPreferences(0).edit().putString("theme", theme).apply();
+            }
+        }
         @JavascriptInterface public boolean hasAccessPin() { return access.hasPin(); }
         @JavascriptInterface public boolean finishInitialSetup() { return unlocked && getPreferences(0).edit().putBoolean("initialSetupDone", true).commit(); }
         @JavascriptInterface public void configurePin() { runOnUiThread(() -> { if (unlocked) access.configure(); }); }

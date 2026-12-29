@@ -2,6 +2,10 @@
 
 ## [2.1.0] — 2026-12-29
 
+### Menú de opciones y tema Claro / Oscuro (`index.html`, `style.css`, `app.js`, `Main.java`)
+- **Cierre automático del menú `⋮`**: Ahora se cierra al tocar fuera del menú (`pointerdown`), presionar `Escape`/botón Atrás, abrir un modal o navegar entre pantallas (`tab()`).
+- **Selector de Modo claro / Modo oscuro**: Agregado dentro del menú `⋮` (`toggleTheme()`), sincronizado con `<meta name="color-scheme">`, CSS `:root[data-theme]`, persistencia en `ledger.json` y pantalla nativa de inicio (`Bridge.setTheme()`).
+
 ### Marca del desarrollador (`Main.java`, `app.js`, `profile.js`, `style.css`)
 - **Logo `HelpTech_LP`** optimizado y recortado sin márgenes sobrantes (`res/drawable-nodpi/helptech_lp.png` y `assets/helptech_lp.png`).
 - **Pantalla nativa de inicio y desbloqueo**: Fondo con identidad *Arena*, ícono de la app arriba y bloque inferior centrado no invasivo `"Desarrollado por:"` con el logotipo legible sobre píldora blanca.

@@ -209,3 +209,61 @@ test('Propuesta UI open-ui: anillos de progreso, avatares y controles rápidos d
 
   assert.equal(app.env.clientInitials('  Juan   Carlos  Pérez '), 'JP');
 });
+
+test('Menú ⋮ se cierra al navegar o pulsar Atrás y alterna modo claro/oscuro', () => {
+  let savedTheme = null;
+  let sysDark = false;
+  let store = JSON.stringify({ clients: [], loans: [] });
+  const el = {
+    optionsMenu: { open: false },
+    themeToggleBtn: { textContent: '', setAttribute() {} }
+  };
+  const meta = { content: 'light dark' };
+  const root = { dataset: {} };
+  const env = vm.createContext({
+    Date,
+    window: { matchMedia: () => ({ matches: sysDark, addEventListener() {} }) },
+    document: {
+      documentElement: root,
+      querySelector: s => (s === 'meta[name="color-scheme"]' ? meta : null),
+      getElementById: k => (el[k] ??= { value: '', innerHTML: '', textContent: '', hidden: false, style: {} }),
+      querySelectorAll: () => []
+    },
+    Android: {
+      read: () => store,
+      save: s => { store = s; return true; },
+      setTheme: t => { savedTheme = t; }
+    },
+    crypto: { randomUUID: require('node:crypto').randomUUID }
+  });
+  for (const file of ['ledger', 'app']) {
+    vm.runInContext(fs.readFileSync(__dirname + '/../app/src/main/assets/' + file + '.js', 'utf8'), env);
+  }
+
+  // Menú abierto se cierra al navegar o con handleBack()
+  el.optionsMenu.open = true;
+  assert.equal(env.handleBack(), true);
+  assert.equal(el.optionsMenu.open, false);
+
+  el.optionsMenu.open = true;
+  env.clients();
+  assert.equal(el.optionsMenu.open, false);
+
+  // Alternar a modo oscuro (cuando el sistema está en claro)
+  assert.equal(el.themeToggleBtn.textContent, 'Modo oscuro');
+  el.optionsMenu.open = true;
+  env.toggleTheme();
+  assert.equal(el.optionsMenu.open, false);
+  assert.equal(root.dataset.theme, 'dark');
+  assert.equal(meta.content, 'dark');
+  assert.equal(savedTheme, 'dark');
+  assert.equal(el.themeToggleBtn.textContent, 'Modo claro');
+  assert.equal(JSON.parse(store).theme, 'dark');
+
+  // Volver a modo claro (coincide con el sistema, regresa a automático)
+  env.toggleTheme();
+  assert.equal(root.dataset.theme, undefined);
+  assert.equal(meta.content, 'light dark');
+  assert.equal(savedTheme, 'auto');
+  assert.equal(el.themeToggleBtn.textContent, 'Modo oscuro');
+});
