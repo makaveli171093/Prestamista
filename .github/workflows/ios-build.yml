@@ -1,0 +1,30 @@
+name: iOS Build Check
+
+on:
+  push:
+    branches: [ "ios/**" ]
+  pull_request:
+    branches: [ "ios/**" ]
+
+jobs:
+  build-ios-simulator:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run unit tests & verify synced iOS assets
+        run: |
+          node ios/sync-assets.mjs
+          node --test test/*.test.cjs
+      - name: Build unsigned iOS simulator target
+        run: |
+          xcodebuild \
+            -project ios/MisPrestamos/MisPrestamos.xcodeproj \
+            -scheme MisPrestamos \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build

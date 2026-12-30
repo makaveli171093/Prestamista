@@ -9,3 +9,6 @@ local.properties
 .idea/
 .DS_Store
 Thumbs.db
+xcuserdata/
+DerivedData/
+*.ipa

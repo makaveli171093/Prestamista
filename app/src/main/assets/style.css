@@ -98,8 +98,9 @@
   initial-value: 0;
 }
 
-* { box-sizing: border-box; }
-body { margin: 0; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; overscroll-behavior-y: none; }
+button, a, summary, input, select { touch-action: manipulation; }
 header, main, nav { max-width: 640px; margin: auto; }
 
 header {

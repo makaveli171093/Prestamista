@@ -1157,6 +1157,14 @@ function replan() {
 
 function backup() {
   tab('backup');
+  if (Android.isIOS) {
+    view.innerHTML = '<h2>Respaldo</h2>' +
+      '<article><h3>Copia portátil (.zip)</h3><p>Guarda o restaura tus clientes, préstamos, historial y fotos en <b>Archivos</b> o <b>iCloud Drive</b>. El formato <code>.zip</code> es 100 % compatible con Android.</p>' +
+      '<div class="cardActions">' + button('Guardar copia en Archivos / iCloud', 'Android.exportCopy()', 'primary') + button('Restaurar desde archivo (.zip)', 'Android.importCopy()') + '</div></article>' +
+      '<article><h3>Almacenamiento protegido en iOS</h3><p class="metaMuted">Tus registros y comprobantes se guardan cifrados localmente en el dispositivo mientras esté bloqueado.</p></article>' +
+      devCreditHtml();
+    return;
+  }
   const sha1 = typeof Android.signingSha1 === 'function' ? Android.signingSha1() : '';
   const pkg = typeof Android.appId === 'function' ? Android.appId() : 'bo.prestamos.local';
   view.innerHTML = '<h2>Respaldo</h2>' +

@@ -1,5 +1,14 @@
 # Historial de cambios (Changelog)
 
+## [2.3.0-ios] — 2026-12-30
+
+### Adaptación nativa a iOS (`ios/swift-app`)
+- **Proyecto Xcode completo** ([ios/MisPrestamos/](ios/MisPrestamos/MisPrestamos.xcodeproj/project.pbxproj)) para iOS 15.0+ en Swift sin dependencias externas.
+- **Puente `WKWebView`** ([ios-bridge.js](app/src/main/assets/ios-bridge.js)): Provee `window.Android` en iOS mediante `WKUserScript` inicial y `WKScriptMessageHandler`.
+- **Seguridad iOS** ([PinAccess.swift](ios/MisPrestamos/MisPrestamos/PinAccess.swift), [LedgerStore.swift](ios/MisPrestamos/MisPrestamos/LedgerStore.swift)): PIN de 4 dígitos (`PBKDF2-SHA256`, 120,000 iteraciones) almacenado en **Keychain**, recuperación con Face ID / Touch ID (`LocalAuthentication`), archivos con protección `completeUnlessOpen` y contenedor seguro contra capturas configurable desde *Mi perfil*.
+- **Respaldo `.zip` compatible con Android** ([ZipBackup.swift](ios/MisPrestamos/MisPrestamos/ZipBackup.swift)): Exportación e importación en **Archivos / iCloud Drive** (`UIDocumentPickerViewController`) con soporte STORE y DEFLATE (`Compression`).
+- **Sincronización, pruebas y CI**: Script [ios/sync-assets.mjs](ios/sync-assets.mjs), suite [test/ios.test.cjs](test/ios.test.cjs), documentación [docs/IOS_APP.md](docs/IOS_APP.md) y workflow [.github/workflows/ios-build.yml](.github/workflows/ios-build.yml).
+
 ## [2.1.0] — 2026-12-29
 
 ### Capturas de pantalla, fusión del logotipo y guía OAuth (`Main.java`, `profile.js`, `app.js`, `style.css`)
