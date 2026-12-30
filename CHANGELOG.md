@@ -3,6 +3,8 @@
 ## [2.2.0-web] — 2026-12-29
 
 ### Adaptación a Web / PWA (`web/pwa-app`)
+- **Selectores de fecha en navegadores** ([app.js](app/src/main/assets/app.js), [style.css](app/src/main/assets/style.css)): Activación directa del calendario nativo en todos los campos de fecha (*Fecha de entrega*, *Primer vencimiento*, *Cuotas manuales*, *Reprogramar*, *Modificar acuerdo*, *Reportes*) mediante `showPicker()`, `::-webkit-calendar-picker-indicator` a ancho completo e ícono de calendario visible.
+- **Service Worker network-first** ([sw.js](app/src/main/assets/sw.js)): Actualizado a `prestamos-web-v2` con estrategia *network-first* y fallback a caché offline.
 - **Puente nativo en navegador** ([web-bridge.js](app/src/main/assets/web-bridge.js)): Implementa `window.Android` en navegadores usando `localStorage` + `IndexedDB`, compresión JPEG vía `<canvas>`, visor modal de comprobantes, `window.print()`, `navigator.share()` y bloqueo inicial por PIN con Web Crypto (`PBKDF2-SHA256`) y `inert`.
 - **Respaldo `.zip` compatible con Android** ([web-zip.js](app/src/main/assets/web-zip.js)): Escritor y lector ZIP sin dependencias externas (soporta STORE y DEFLATE mediante `DecompressionStream`), validando rutas contra *path traversal*.
 - **PWA Offline** ([manifest.webmanifest](app/src/main/assets/manifest.webmanifest), [sw.js](app/src/main/assets/sw.js)): Instalable en escritorio/móvil y ejecutable sin conexión.

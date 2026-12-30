@@ -54,9 +54,25 @@ function summaryStats(loans, day) {
   return { total, capital, interest, overdue, overdueCount, dueToday, dueTodayCount };
 }
 
+function syncDateText(input) {
+  const label = input?.nextElementSibling;
+  if (label) label.textContent = readableDates(input.value) || 'Elegir fecha';
+}
+
+function openDatePicker(input) {
+  if (!input) return;
+  try {
+    if (typeof input.showPicker === 'function') input.showPicker();
+  } catch {}
+}
+
 function field(key, label, type = 'text', value = '', options, attrs = '') {
   if (type === 'date') {
-    return '<label>' + esc(label) + '<span class="calendarField"><input type="date" name="' + key + '" value="' + esc(value) + '" ' + attrs + ' oninput="this.nextElementSibling.textContent=readableDates(this.value)||&quot;Elegir fecha&quot;"><span aria-hidden="true">' + (readableDates(value) || 'Elegir fecha') + '</span></span></label>';
+    return '<label>' + esc(label) + '<span class="calendarField">' +
+      '<input type="date" name="' + key + '" value="' + esc(value) + '" ' + attrs + ' onclick="openDatePicker(this)" oninput="syncDateText(this)" onchange="syncDateText(this)">' +
+      '<span aria-hidden="true">' + (readableDates(value) || 'Elegir fecha') + '</span>' +
+      '<svg class="calendarIcon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>' +
+      '</span></label>';
   }
   const decimalKeys = ['p', 'rate', 'received', 'interestPart', 'a', 'interest'];
   const isDecimal = decimalKeys.includes(key) || key.startsWith('capital_') || key.startsWith('interest_');
