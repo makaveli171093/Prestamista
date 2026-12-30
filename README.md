@@ -25,6 +25,9 @@ Aplicación Android **offline-first** para el registro claro, exacto e intuitivo
 - [Arquitectura y modelo de datos](docs/ARCHITECTURE.md)
 - [Sistema de diseño e interacciones (`open-ui`)](docs/DESIGN_SYSTEM.md)
 - [Seguridad, privacidad y respaldos](docs/BACKUP_AND_SECURITY.md)
+- [Hoja de ruta para Google Play Store](docs/PLAY_STORE_CHECKLIST.md)
+- [Ficha de tienda sugerida (Play Store)](docs/PLAY_STORE_LISTING.md)
+- [Política de privacidad](docs/PRIVACY_POLICY.md)
 - [Historial de cambios](CHANGELOG.md)
 
 ---
