@@ -97,15 +97,19 @@ final class PortableCopy {
 
     static Set<String> photos(JSONObject ledger) throws JSONException {
         Set<String> result = new HashSet<>();
-        JSONArray loans = ledger.getJSONArray("loans");
-        for (int i = 0; i < loans.length(); i++) {
-            JSONArray history = loans.getJSONObject(i).getJSONArray("history");
-            for (int j = 0; j < history.length(); j++) {
-                JSONObject item = history.getJSONObject(j);
-                if (!item.has("photo")) continue;
-                String name = item.getString("photo");
-                if (!name.matches("[a-f0-9-]{1,64}\\.jpg")) throw new JSONException("Comprobante inválido.");
-                result.add(name);
+        for (String group : Arrays.asList("loans", "rentals")) {
+            JSONArray items = ledger.optJSONArray(group);
+            if (items == null) continue;
+            for (int i = 0; i < items.length(); i++) {
+                JSONArray history = items.getJSONObject(i).optJSONArray("history");
+                if (history == null) continue;
+                for (int j = 0; j < history.length(); j++) {
+                    JSONObject item = history.getJSONObject(j);
+                    if (!item.has("photo")) continue;
+                    String name = item.getString("photo");
+                    if (!name.matches("[a-f0-9-]{1,64}\\.jpg")) throw new JSONException("Comprobante inválido.");
+                    result.add(name);
+                }
             }
         }
         return result;
@@ -196,6 +200,23 @@ final class PortableCopy {
                         e.getString("id");
                         e.getString("kind");
                         e.getString("time");
+                    }
+                }
+                JSONArray rentals = data.optJSONArray("rentals");
+                if (rentals != null) {
+                    for (int i = 0; i < rentals.length(); i++) {
+                        JSONObject r = rentals.getJSONObject(i);
+                        r.getString("id");
+                        r.getJSONObject("tenant").getString("name");
+                        JSONArray rh = r.optJSONArray("history");
+                        if (rh != null) {
+                            for (int j = 0; j < rh.length(); j++) {
+                                JSONObject e = rh.getJSONObject(j);
+                                e.getString("id");
+                                e.getString("kind");
+                                e.getString("time");
+                            }
+                        }
                     }
                 }
                 for (String name : photos(data)) {

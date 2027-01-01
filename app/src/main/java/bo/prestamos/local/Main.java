@@ -1,5 +1,6 @@
 package bo.prestamos.local;
 
+import android.Manifest;
 import android.app.*;
 import android.app.KeyguardManager;
 import android.content.*;
@@ -44,7 +45,7 @@ public class Main extends Activity {
     String loan, event;
     File camera;
     OnBackInvokedCallback backCallback;
-    static final int LOGIN = 10, CAMERA = 11, PICK = 12;
+    static final int LOGIN = 10, CAMERA = 11, PICK = 12, NOTIF_PERM = 13;
     static final Object LOCK = new Object();
 
     static File ledger(Context c) { return new File(c.getFilesDir(), "ledger.json"); }
@@ -115,6 +116,7 @@ public class Main extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "Android");
         Cloud.schedule(this);
+        Reminders.schedule(this);
         if (Build.VERSION.SDK_INT >= 33) {
             backCallback = this::handleBackAction;
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -258,6 +260,16 @@ public class Main extends Activity {
         else if (reloadOnOpen) { reloadOnOpen = false; web.reload(); }
         else deliver();
         portable.confirm();
+        ensureNotificationPermission();
+        Executors.newSingleThreadExecutor().execute(() -> Reminders.checkNow(this));
+    }
+
+    void ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && !Reminders.hasPermission(this)
+            && !getPreferences(0).getBoolean("notifPermAsked", false)) {
+            getPreferences(0).edit().putBoolean("notifPermAsked", true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIF_PERM);
+        }
     }
 
     void deliver() {
@@ -343,6 +355,26 @@ public class Main extends Activity {
         @JavascriptInterface public boolean hasAccessPin() { return access.hasPin(); }
         @JavascriptInterface public boolean finishInitialSetup() { return unlocked && getPreferences(0).edit().putBoolean("initialSetupDone", true).commit(); }
         @JavascriptInterface public void configurePin() { runOnUiThread(() -> { if (unlocked) access.configure(); }); }
+        @JavascriptInterface public void checkReminders() {
+            Executors.newSingleThreadExecutor().execute(() -> Reminders.checkNow(Main.this));
+        }
+        @JavascriptInterface public void setReminderConfig(boolean enabled, int hour) {
+            Reminders.setConfig(Main.this, enabled, hour);
+            if (enabled) Executors.newSingleThreadExecutor().execute(() -> Reminders.checkNow(Main.this));
+        }
+        @JavascriptInterface public void testReminder() {
+            runOnUiThread(() -> {
+                if (!Reminders.hasPermission(Main.this) && Build.VERSION.SDK_INT >= 33) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIF_PERM);
+                    msg("Permite las notificaciones para recibir los avisos de cobro.");
+                    return;
+                }
+                Executors.newSingleThreadExecutor().execute(() -> {
+                    boolean sent = Reminders.sendTest(Main.this);
+                    msg(sent ? "Notificación de recordatorio enviada." : "No se pudo mostrar la notificación.");
+                });
+            });
+        }
 
         @JavascriptInterface public String read() {
             if (!unlocked) throw new IllegalStateException();
@@ -407,6 +439,15 @@ public class Main extends Activity {
             Executors.newSingleThreadExecutor().execute(() -> {
                 try { new Cloud(Main.this).choose(Main.this); } catch (Exception e) { msg(e.getMessage()); }
             });
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (code == NOTIF_PERM && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            Reminders.schedule(this);
+            Executors.newSingleThreadExecutor().execute(() -> Reminders.checkNow(this));
         }
     }
 

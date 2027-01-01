@@ -1045,3 +1045,37 @@ body.firstRun nav, body.firstRun .options, body.firstRun #ownerShortcut, body.fi
   overflow-wrap: anywhere;
 }
 .oauthGuide code { font-family: monospace; font-size: .8rem; }
+
+.badge.rentalTag {
+  background: color-mix(in srgb, var(--pine) 14%, transparent);
+  color: var(--pine);
+}
+
+.reminderBanner {
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--line));
+  border-inline-start: 4px solid var(--warning);
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin: 12px 0;
+}
+
+.reminderHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.reminderItem {
+  padding-top: 8px;
+  margin-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+
+.reminderItem p {
+  margin: 4px 0 6px;
+  color: var(--text);
+  font-size: .92rem;
+}

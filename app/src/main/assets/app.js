@@ -1,8 +1,9 @@
 'use strict';
 
 const [view, dlg, form, fields, title, error] = ['view', 'dlg', 'form', 'fields', 'title', 'error'].map(k => document.getElementById(k));
-let state = JSON.parse(Android.read()), current;
-let currentTab = 'agenda', lastMainTab = 'agenda', currentClientFilter = 'all';
+let state = JSON.parse(Android.read()), current, currentRental;
+state.rentals ||= [];
+let currentTab = 'agenda', lastMainTab = 'agenda', currentClientFilter = 'all', currentRentalFilter = 'active';
 let toastTimer = null;
 
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -11,10 +12,13 @@ const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/La_Paz
 const id = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
 
 function save() {
+  state.rentals ||= [];
   if (!Android.save(JSON.stringify(state))) {
     state = JSON.parse(Android.read());
+    state.rentals ||= [];
     throw Error('No se pudo guardar el movimiento.');
   }
+  if (typeof Android.checkReminders === 'function') Android.checkReminders();
 }
 
 function event(l, kind, details) {
@@ -52,6 +56,74 @@ function summaryStats(loans, day) {
     else if (row.date === day) { dueToday += amount; dueTodayCount++; }
   }
   return { total, capital, interest, overdue, overdueCount, dueToday, dueTodayCount };
+}
+
+function rentalStatsSummary(rentalsList, day) {
+  if (typeof rentalSummary === 'function') return rentalSummary(rentalsList, day);
+  let total = 0, overdue = 0, overdueCount = 0, dueToday = 0, dueTodayCount = 0, activeCount = 0;
+  for (const r of rentalsList || []) {
+    if (r.active === false) continue;
+    activeCount++;
+    const amount = Number(r.pendingAmount || 0);
+    if (!(amount > 0) || !r.nextDueDate) continue;
+    total += amount;
+    if (r.nextDueDate < day) { overdue += amount; overdueCount++; }
+    else if (r.nextDueDate === day) { dueToday += amount; dueTodayCount++; }
+  }
+  return { total, overdue, overdueCount, dueToday, dueTodayCount, activeCount };
+}
+
+function nextMonthDate(billingDay, fromIso) {
+  if (typeof nextMonthlyDate === 'function') return nextMonthlyDate(billingDay, fromIso);
+  const d = new Date(fromIso + 'T12:00:00Z');
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(billingDay, last));
+  return d.toISOString().slice(0, 10);
+}
+
+function dueRemindersList(data, day) {
+  if (typeof collectDueReminders === 'function') return collectDueReminders(data, day);
+  const end = new Date(day + 'T12:00:00Z');
+  end.setUTCDate(end.getUTCDate() + 1);
+  const tomorrowStr = end.toISOString().slice(0, 10);
+  const names = new Map((data.clients || []).map(c => [c.id, c.name]));
+  const phones = new Map((data.clients || []).map(c => [c.id, c.phone || '']));
+  const alerts = [];
+  for (const l of data.loans || []) {
+    const name = names.get(l.client) || 'Cliente';
+    const phone = phones.get(l.client) || '';
+    (l.rows || []).forEach((row, idx) => {
+      const amount = row.capital + row.interest;
+      if (amount <= 0 || (row.date !== day && row.date !== tomorrowStr)) return;
+      const timing = row.date === day ? 'today' : 'tomorrow';
+      alerts.push({
+        key: 'loan|' + l.id + '|' + idx + '|' + row.date + '|' + timing,
+        kind: 'loan', id: l.id, rowIndex: idx, timing, personName: name, phone,
+        unit: 'Cuota ' + (idx + 1) + ' de ' + l.rows.length + (l.concept ? ' · ' + l.concept : ''),
+        amount, dueDate: row.date,
+        message: timing === 'today' ? name + ' debe pagar ' + bs(amount) + ' hoy.' : 'Mañana toca cobrar ' + bs(amount) + ' a ' + name + '.',
+        whatsappText: 'Hola ' + name + ', te recuerdo que ' + (timing === 'today' ? 'hoy' : 'mañana') + ' corresponde el pago de ' + bs(amount) + '.'
+      });
+    });
+  }
+  for (const r of data.rentals || []) {
+    if (r.active === false) continue;
+    const amount = Number(r.pendingAmount || 0);
+    if (!(amount > 0) || (r.nextDueDate !== day && r.nextDueDate !== tomorrowStr)) continue;
+    const timing = r.nextDueDate === day ? 'today' : 'tomorrow';
+    const name = r.tenant?.name || 'Inquilino';
+    alerts.push({
+      key: 'rental|' + r.id + '|' + r.nextDueDate + '|' + timing,
+      kind: 'rental', id: r.id, timing, personName: name, phone: r.tenant?.phone || '',
+      unit: r.tenant?.unit || 'Alquiler mensual',
+      amount, dueDate: r.nextDueDate,
+      message: timing === 'today' ? name + ' debe pagar ' + bs(amount) + ' hoy por alquiler.' : 'Mañana toca cobrar ' + bs(amount) + ' de alquiler a ' + name + '.',
+      whatsappText: 'Hola ' + name + ', te recuerdo que ' + (timing === 'today' ? 'hoy' : 'mañana') + ' vence tu alquiler de ' + bs(amount) + '.'
+    });
+  }
+  return alerts.sort((a, b) => (a.timing === b.timing ? a.personName.localeCompare(b.personName, 'es') : a.timing === 'today' ? -1 : 1));
 }
 
 function field(key, label, type = 'text', value = '', options, attrs = '') {
@@ -258,7 +330,7 @@ applyTheme();
 function tab(name) {
   closeOptionsMenu();
   currentTab = name;
-  const isMain = ['agenda', 'clients', 'reports'].includes(name);
+  const isMain = ['agenda', 'clients', 'rentals'].includes(name);
   if (isMain) lastMainTab = name;
   const backBtn = document.getElementById('backBtn');
   if (backBtn) backBtn.hidden = isMain;
@@ -278,15 +350,24 @@ function handleBack() {
     closeDialog();
     return true;
   }
-  if (!['agenda', 'clients', 'reports'].includes(currentTab)) {
+  if (!['agenda', 'clients', 'rentals'].includes(currentTab)) {
     if (lastMainTab === 'clients') clients();
-    else if (lastMainTab === 'reports' && typeof reports === 'function') reports();
+    else if (lastMainTab === 'rentals') rentals();
     else agenda();
     return true;
   }
   if (currentTab === 'clients') {
     const panel = document.getElementById('clientSearch');
     const toggle = document.getElementById('toggleFind');
+    if (panel && !panel.hidden && toggle) {
+      if (typeof toggle.click === 'function') toggle.click();
+      else toggle.onclick?.();
+      return true;
+    }
+  }
+  if (currentTab === 'rentals') {
+    const panel = document.getElementById('rentalSearch');
+    const toggle = document.getElementById('toggleRentalFind');
     if (panel && !panel.hidden && toggle) {
       if (typeof toggle.click === 'function') toggle.click();
       else toggle.onclick?.();
@@ -323,6 +404,8 @@ function agenda(week = false) {
   const groups = { late: [], today: [], week: [] };
   const names = new Map(state.clients.map(c => [c.id, c.name]));
   const stats = summaryStats(state.loans, day);
+  const rentalsList = state.rentals || [];
+  const rentStats = rentalStatsSummary(rentalsList, day);
   let expected = 0;
 
   for (const loan of state.loans) {
@@ -335,25 +418,52 @@ function agenda(week = false) {
       if (row.date > limit) return;
       const group = row.date < day ? 'late' : row.date === day ? 'today' : 'week';
       if (group === 'week') expected += amount;
-      groups[group].push({ date: row.date, amount, loan, rowIndex: idx, ordinal: idx + 1, totalRows: loan.rows.length, activeOrdinal, activeTotal });
+      groups[group].push({ kind: 'loan', date: row.date, amount, loan, rowIndex: idx, ordinal: idx + 1, totalRows: loan.rows.length, activeOrdinal, activeTotal });
     });
   }
 
-  const healthyRatio = stats.total > 0
-    ? Math.max(0, Math.round(((stats.total - stats.overdue) * 100) / stats.total))
+  for (const r of rentalsList) {
+    if (r.active === false) continue;
+    const amount = Number(r.pendingAmount || 0);
+    if (!(amount > 0) || !r.nextDueDate || r.nextDueDate > limit) continue;
+    const group = r.nextDueDate < day ? 'late' : r.nextDueDate === day ? 'today' : 'week';
+    if (group === 'week') expected += amount;
+    groups[group].push({ kind: 'rental', date: r.nextDueDate, amount, rental: r });
+  }
+
+  const totalCombined = stats.total + rentStats.total;
+  const overdueCombined = stats.overdue + rentStats.overdue;
+  const healthyRatio = totalCombined > 0
+    ? Math.max(0, Math.round(((totalCombined - overdueCombined) * 100) / totalCombined))
     : 100;
 
   function list(sectionTitle, items, kind) {
-    const cards = items.sort((a, b) => a.date.localeCompare(b.date)).map(({ loan, date, amount, rowIndex, ordinal, totalRows }) => {
-      const lateDays = kind === 'late' ? diffDays(date, day) : 0;
-      const badge = kind === 'late'
+    const cards = items.sort((a, b) => a.date.localeCompare(b.date)).map(item => {
+      const lateDays = kind === 'late' ? diffDays(item.date, day) : 0;
+      const dueBadge = kind === 'late'
         ? '<span class="badge danger">Vencido · ' + lateDays + (lateDays === 1 ? ' día' : ' días') + '</span>'
         : kind === 'today'
           ? '<span class="badge warn">Para hoy</span>'
-          : '<span class="badge">' + esc(readableDates(date)) + '</span>';
+          : '<span class="badge">' + esc(readableDates(item.date)) + '</span>';
+
+      if (item.kind === 'rental') {
+        const r = item.rental;
+        return '<article class="agendaCard ' + (kind === 'late' ? 'isLate' : '') + '">' +
+          '<div class="cardTop"><div><strong>' + esc(r.tenant?.name || 'Inquilino') + '</strong>' +
+          '<div class="metaRow">' + dueBadge + '<span class="badge rentalTag">Alquiler</span>' +
+          (r.tenant?.unit ? '<span class="metaMuted">' + esc(r.tenant.unit) + '</span>' : '') + '</div></div>' +
+          '<div class="cardAmount">' + amountText(item.amount) + '</div></div>' +
+          '<p class="cardSub">' + (kind !== 'week' ? dateText(item.date) + ' · ' : '') + 'Mensualidad ' + amountText(r.monthlyAmount) + ' · Día ' + esc(r.billingDay) + '</p>' +
+          '<div class="cardActions">' +
+          button('Cobrar', "quickPayRental('" + r.id + "')", 'primary') +
+          button('Ver alquiler', "rentalDetail('" + r.id + "')") +
+          '</div></article>';
+      }
+
+      const { loan, date, amount, rowIndex, ordinal, totalRows } = item;
       return '<article class="agendaCard ' + (kind === 'late' ? 'isLate' : '') + '">' +
         '<div class="cardTop"><div><strong>' + esc(names.get(loan.client)) + '</strong>' +
-        '<div class="metaRow">' + badge + '<span class="metaMuted">Cuota ' + ordinal + ' de ' + totalRows + '</span></div></div>' +
+        '<div class="metaRow">' + dueBadge + '<span class="badge info">Préstamo</span><span class="metaMuted">Cuota ' + ordinal + ' de ' + totalRows + '</span></div></div>' +
         '<div class="cardAmount">' + amountText(amount) + '</div></div>' +
         '<p class="cardSub">' + (kind !== 'week' ? dateText(date) + ' · ' : '') + loanCaption(loan) + '</p>' +
         '<div class="cardActions">' +
@@ -365,25 +475,49 @@ function agenda(week = false) {
     return '<h3>' + sectionTitle + '</h3>' + (cards.length ? '<div class="staggerList">' + cards.join('') + '</div>' : '<p class="empty">' + emptyMsg + '</p>');
   }
 
-  const onboardingCta = !state.clients.length
-    ? emptyState('Empieza tu cartera', 'Agrega tu primer cliente para registrar préstamos, cuotas y cobros sin internet.', button('Agregar primer cliente', 'newClient()', 'primary'))
+  const alerts = !week ? dueRemindersList(state, day) : [];
+  const remindersHtml = alerts.length
+    ? '<section class="reminderBanner" aria-label="Recordatorios de cobro">' +
+      '<div class="reminderHead"><strong>Recordatorios (hoy y mañana)</strong><span class="badge warn">' + alerts.length + '</span></div>' +
+      alerts.map(a => {
+        const wa = whatsappHref(a.phone, a.whatsappText);
+        const payFn = a.kind === 'rental' ? "quickPayRental('" + a.id + "')" : "quickPay('" + a.id + "'," + a.rowIndex + ")";
+        return '<div class="reminderItem">' +
+          '<div><span class="badge ' + (a.timing === 'today' ? 'warn' : 'info') + '">' + (a.timing === 'today' ? 'Hoy' : 'Mañana') + '</span> ' +
+          '<span class="badge ' + (a.kind === 'rental' ? 'rentalTag' : '') + '">' + (a.kind === 'rental' ? 'Alquiler' : 'Préstamo') + '</span>' +
+          '<p>' + esc(a.message) + '</p></div>' +
+          '<div class="cardActions">' +
+          button('Cobrar', payFn, 'primary') +
+          (wa ? '<a class="chipLink" href="' + esc(wa) + '">Enviar WhatsApp</a>' : '') +
+          '</div></div>';
+      }).join('') + '</section>'
     : '';
 
-  const noDueToday = state.clients.length > 0 && !week && !groups.late.length && !groups.today.length
+  const onboardingCta = !state.clients.length && !rentalsList.length
+    ? emptyState('Empieza tu registro', 'Agrega clientes para préstamos o registra inquilinos en alquileres sin internet.',
+      '<div class="toolbarRow">' + button('Agregar cliente', 'newClient()', 'primary') + button('Registrar alquiler', 'newRental()') + '</div>')
+    : '';
+
+  const noDueToday = (state.clients.length > 0 || rentalsList.length > 0) && !week && !groups.late.length && !groups.today.length
     ? emptyState('Todo al día', 'No tienes cobros vencidos ni programados para hoy.')
     : '';
 
+  const gridItems = rentalsList.length > 0 || rentStats.total > 0
+    ? '<div><span>Préstamos</span><b>' + bs(stats.total) + '</b></div>' +
+      '<div><span>Alquileres</span><b>' + bs(rentStats.total) + '</b></div>' +
+      '<div class="' + (overdueCombined > 0 ? 'heroAlert' : '') + '"><span>Vencido</span><b>' + bs(overdueCombined) + '</b></div>'
+    : '<div><span>Capital</span><b>' + bs(stats.capital) + '</b></div>' +
+      '<div><span>Interés</span><b>' + bs(stats.interest) + '</b></div>' +
+      '<div class="' + (overdueCombined > 0 ? 'heroAlert' : '') + '"><span>Vencido</span><b>' + bs(overdueCombined) + '</b></div>';
+
   view.innerHTML = '<h2>Agenda</h2>' +
     '<section class="hero">' +
-    '<div class="heroMain"><div><small>Total por cobrar</small><strong>' + bs(stats.total) + '</strong></div>' +
+    '<div class="heroMain"><div><small>Total por cobrar</small><strong>' + bs(totalCombined) + '</strong></div>' +
     '<div class="progressRingWrap"><progress class="progressRing onHero" value="' + healthyRatio + '" max="100" aria-label="Cartera al día: ' + healthyRatio + '%" style="--value:' + healthyRatio + '"></progress>' +
     '<div class="progressRingCenter" aria-hidden="true"><span>' + healthyRatio + '%</span><small>al día</small></div></div></div>' +
-    '<div class="heroGrid">' +
-    '<div><span>Capital</span><b>' + bs(stats.capital) + '</b></div>' +
-    '<div><span>Interés</span><b>' + bs(stats.interest) + '</b></div>' +
-    '<div class="' + (stats.overdue > 0 ? 'heroAlert' : '') + '"><span>Vencido</span><b>' + bs(stats.overdue) + '</b></div>' +
-    '</div></section>' +
+    '<div class="heroGrid">' + gridItems + '</div></section>' +
     onboardingCta +
+    remindersHtml +
     '<div class="segmented" role="group" aria-label="Período de agenda">' +
     '<button type="button" aria-pressed="' + !week + '" onclick="agenda()">Hoy y vencidos' + (groups.late.length + groups.today.length ? ' (' + (groups.late.length + groups.today.length) + ')' : '') + '</button>' +
     '<button type="button" aria-pressed="' + week + '" onclick="agenda(true)">Próximos 7 días' + (groups.week.length ? ' (' + groups.week.length + ')' : '') + '</button>' +
@@ -402,6 +536,10 @@ function quickPay(loanId, rowIndex) {
   pay(rowIndex, true);
 }
 
+function quickPayRental(rentalId) {
+  payRental(rentalId, true);
+}
+
 function client(l) { return state.clients.find(c => c.id === l.client); }
 
 function clientMatches(c, query) {
@@ -413,17 +551,17 @@ function clientMatches(c, query) {
   return !!key && [c.phone, c.ci].some(v => compact(v).includes(key));
 }
 
-function whatsappHref(phone) {
+function whatsappHref(phone, text = '') {
   const digits = String(phone || '').replace(/\D/g, '');
   if (!digits) return '';
   const full = digits.length === 8 ? '591' + digits : digits;
-  return 'https://wa.me/' + full;
+  return 'https://wa.me/' + full + (text ? '?text=' + encodeURIComponent(text) : '');
 }
 
-function contactActions(c) {
+function contactActions(c, waText = '') {
   if (!c?.phone) return '';
   const tel = String(c.phone).replace(/[^\d+]/g, '');
-  const wa = whatsappHref(c.phone);
+  const wa = whatsappHref(c.phone, waText);
   return '<div class="contactLinks">' +
     (tel ? '<a class="chipLink" href="tel:' + esc(tel) + '">Llamar</a>' : '') +
     (wa ? '<a class="chipLink" href="' + esc(wa) + '">WhatsApp</a>' : '') +
@@ -434,7 +572,7 @@ function clients(filterMode = currentClientFilter) {
   tab('clients');
   currentClientFilter = filterMode;
   const day = today();
-  view.innerHTML = '<div class="clientsHeading"><h2>Clientes</h2>' +
+  view.innerHTML = '<div class="clientsHeading"><h2>Préstamos</h2>' +
     '<button type="button" class="searchIcon" id="toggleFind" aria-label="Buscar cliente" aria-expanded="false" aria-controls="clientSearch"><span aria-hidden="true"></span></button></div>' +
     '<div class="toolbarRow">' + button('Agregar cliente', 'newClient()', 'primary') + '</div>' +
     '<div class="segmented" role="group" aria-label="Filtrar clientes">' +
@@ -530,16 +668,364 @@ function missingReceipts() {
   for (const loan of state.loans) {
     const cancelled = new Set(loan.history.filter(e => e.kind === 'Anulación').map(e => e.movement));
     loan.history.forEach(e => {
-      if (!e.photo && !cancelled.has(e.id) && ['Entrega', 'Cobro', 'Liquidación'].includes(e.kind)) records.push({ loan, e });
+      if (!e.photo && !cancelled.has(e.id) && ['Entrega', 'Cobro', 'Liquidación'].includes(e.kind)) {
+        records.push({ id: loan.id, person: names.get(loan.client), caption: loanCaption(loan), e, openFn: "detail('" + loan.id + "')", openLabel: 'Ver préstamo' });
+      }
+    });
+  }
+  for (const r of state.rentals || []) {
+    const cancelled = new Set((r.history || []).filter(e => e.kind === 'Anulación').map(e => e.movement));
+    (r.history || []).forEach(e => {
+      if (!e.photo && !cancelled.has(e.id) && ['Cobro alquiler', 'Abono parcial'].includes(e.kind)) {
+        records.push({ id: r.id, person: r.tenant?.name || 'Inquilino', caption: 'Alquiler · ' + (r.tenant?.unit || 'Mensual'), e, openFn: "rentalDetail('" + r.id + "')", openLabel: 'Ver alquiler' });
+      }
     });
   }
   records.sort((a, b) => b.e.time.localeCompare(a.e.time));
-  view.innerHTML = '<h2>Sin comprobante</h2><section id="missingList">' + (records.map(({ loan, e }) =>
-    '<article><strong>' + esc(names.get(loan.client)) + '</strong><p>' + esc(e.kind) + ' · ' + amountText(e.amount) + '</p>' +
-    '<small>' + loanCaption(loan) + ' · ' + dateText(movementDate(e.time)) + '</small>' +
-    '<div class="cardActions">' + button('Adjuntar comprobante', "Android.attach('" + loan.id + "','" + e.id + "')", 'primary') +
-    button('Ver préstamo', "detail('" + loan.id + "')") + '</div></article>'
+  view.innerHTML = '<h2>Sin comprobante</h2><section id="missingList">' + (records.map(({ id: itemId, person, caption, e, openFn, openLabel }) =>
+    '<article><strong>' + esc(person) + '</strong><p>' + esc(e.kind) + ' · ' + amountText(e.amount) + '</p>' +
+    '<small>' + caption + ' · ' + dateText(movementDate(e.time)) + '</small>' +
+    '<div class="cardActions">' + button('Adjuntar comprobante', "Android.attach('" + itemId + "','" + e.id + "')", 'primary') +
+    button(openLabel, openFn) + '</div></article>'
   ).join('') || emptyState('Comprobantes al día', 'Todos los movimientos vigentes tienen comprobante.')) + '</section>';
+}
+
+function rentalMatches(r, query) {
+  const normalize = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const text = normalize(query);
+  if (!text) return true;
+  const t = r.tenant || {};
+  if ([t.name, t.unit, t.notes].some(v => normalize(v).includes(text))) return true;
+  const compact = v => normalize(v).replace(/[\s.+()-]/g, '');
+  const key = compact(text);
+  return !!key && [t.phone, t.ci].some(v => compact(v).includes(key));
+}
+
+function rentalStats(r, day) {
+  const isActive = r.active !== false;
+  const pending = isActive ? Number(r.pendingAmount || 0) : 0;
+  const overdue = isActive && pending > 0 && r.nextDueDate && r.nextDueDate < day;
+  const dueToday = isActive && pending > 0 && r.nextDueDate === day;
+  const status = !isActive ? 'Finalizado' : overdue ? 'En mora' : dueToday ? 'Para hoy' : 'Al día';
+  const badgeCls = !isActive ? '' : overdue ? 'danger' : dueToday ? 'warn' : 'ok';
+  return { isActive, pending, overdue, dueToday, status, badgeCls };
+}
+
+function rentals(filterMode = currentRentalFilter) {
+  tab('rentals');
+  currentRentalFilter = filterMode;
+  const day = today();
+  const listAll = state.rentals || [];
+  view.innerHTML = '<div class="clientsHeading"><h2>Alquileres</h2>' +
+    '<button type="button" class="searchIcon" id="toggleRentalFind" aria-label="Buscar inquilino" aria-expanded="false" aria-controls="rentalSearch"><span aria-hidden="true"></span></button></div>' +
+    '<div class="toolbarRow">' + button('Registrar alquiler', 'newRental()', 'primary') + '</div>' +
+    '<div class="segmented" role="group" aria-label="Filtrar alquileres">' +
+    '<button type="button" aria-pressed="' + (filterMode === 'active') + '" onclick="rentals(\'active\')">Activos</button>' +
+    '<button type="button" aria-pressed="' + (filterMode === 'inactive') + '" onclick="rentals(\'inactive\')">Finalizados</button>' +
+    '<button type="button" aria-pressed="' + (filterMode === 'all') + '" onclick="rentals(\'all\')">Todos</button>' +
+    '</div>' +
+    '<label id="rentalSearch" hidden>Buscar inquilino<input type="search" placeholder="Nombre, inmueble, celular o carnet" id="findRental"></label>' +
+    '<section id="rentalResults"></section>';
+
+  const input = document.getElementById('findRental'), results = document.getElementById('rentalResults');
+
+  function rank(r) {
+    const st = rentalStats(r, day);
+    if (!st.isActive) return 3;
+    if (st.overdue) return 0;
+    if (st.dueToday) return 1;
+    return 2;
+  }
+
+  function show() {
+    const query = input.value;
+    const filtered = listAll
+      .filter(r => rentalMatches(r, query))
+      .filter(r => {
+        if (filterMode === 'active') return r.active !== false;
+        if (filterMode === 'inactive') return r.active === false;
+        return true;
+      })
+      .sort((a, b) => rank(a) - rank(b) || (a.nextDueDate || '').localeCompare(b.nextDueDate || '') || (a.tenant?.name || '').localeCompare(b.tenant?.name || '', 'es'));
+
+    results.innerHTML = filtered.map(r => {
+      const t = r.tenant || {};
+      const st = rentalStats(r, day);
+      const avatarTone = !st.isActive ? 'ok' : st.overdue ? 'danger' : 'info';
+      const subParts = [t.unit, t.phone, t.ci].filter(Boolean);
+      return '<article class="clientCard ' + (st.overdue ? 'isLate' : '') + '">' +
+        '<div class="clientHeader"><div class="clientIdentity">' +
+        '<span class="clientAvatar ' + avatarTone + '" aria-hidden="true">' + esc(clientInitials(t.name)) + '</span>' +
+        '<div><strong>' + esc(t.name) + '</strong>' +
+        (subParts.length ? '<p class="metaMuted">' + esc(subParts.join(' · ')) + '</p>' : '') +
+        '</div></div>' +
+        '<span class="badge ' + st.badgeCls + '">' + esc(st.status) + '</span></div>' +
+        '<p class="cardSub">Mensualidad ' + amountText(r.monthlyAmount) +
+        (st.isActive && r.nextDueDate ? ' · Próximo cobro: ' + dateText(r.nextDueDate) : '') +
+        (st.isActive && st.pending !== r.monthlyAmount ? ' · Saldo: ' + amountText(st.pending) : '') + '</p>' +
+        contactActions(t) +
+        '<div class="cardActions">' +
+        (st.isActive ? button('Cobrar', "quickPayRental('" + r.id + "')", 'primary') : '') +
+        button('Ver detalle', "rentalDetail('" + r.id + "')") +
+        button('Editar', "editRental('" + r.id + "')", 'ghostBtn') +
+        '</div></article>';
+    }).join('') || emptyState('Sin alquileres', filterMode === 'inactive' ? 'No hay contratos finalizados.' : 'Registra un inquilino con sus datos personales y monto mensual.', button('Registrar alquiler', 'newRental()', 'primary'));
+    results.className = 'staggerList';
+    applyStagger(results);
+  }
+
+  const toggle = document.getElementById('toggleRentalFind'), panel = document.getElementById('rentalSearch');
+  panel.hidden = true;
+  toggle.onclick = () => {
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute('aria-expanded', String(!panel.hidden));
+    toggle.setAttribute('aria-label', panel.hidden ? 'Buscar inquilino' : 'Cerrar búsqueda');
+    if (panel.hidden) { input.value = ''; show(); toggle.focus(); }
+    else input.focus();
+  };
+  input.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); toggle.click(); } };
+  input.oninput = show;
+  show();
+}
+
+function newRental() {
+  const defaultDay = Number(today().slice(8, 10)) || 1;
+  edit('Nuevo alquiler',
+    heroAmountField('monthlyAmount', 'Monto del alquiler mensual (Bs)') +
+    field('name', 'Nombre completo del inquilino') +
+    field('ci', 'Carnet de identidad', 'text') +
+    field('phone', 'Teléfono / WhatsApp', 'tel') +
+    field('unit', 'Inmueble, cuarto o departamento', 'text', '', null, 'placeholder="Ej. Depto 2B, Cuarto 4..." maxlength="60"') +
+    field('notes', 'Datos adicionales o garantía (opcional)', 'text', '', null, 'maxlength="120"') +
+    '<div class="dates">' +
+    field('startDate', 'Inicio de contrato', 'date', today()) +
+    field('nextDueDate', 'Fecha de primer cobro', 'date', today()) +
+    '</div>' +
+    field('billingDay', 'Día de cobro mensual (1 al 31)', 'number', String(defaultDay), null, 'min="1" max="31"'),
+    v => {
+      const monthly = money(v.monthlyAmount);
+      if (!(monthly > 0)) throw Error('Ingrese el monto del alquiler mensual.');
+      if (!v.name.trim()) throw Error('Ingrese el nombre del inquilino.');
+      const billingDay = Number(v.billingDay);
+      if (!Number.isInteger(billingDay) || billingDay < 1 || billingDay > 31) throw Error('El día de cobro debe estar entre 1 y 31.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v.nextDueDate || '')) throw Error('Elija la fecha del primer cobro.');
+      const r = {
+        id: id(),
+        tenant: {
+          name: v.name.trim(),
+          ci: (v.ci || '').trim(),
+          phone: (v.phone || '').trim(),
+          unit: (v.unit || '').trim(),
+          notes: (v.notes || '').trim()
+        },
+        monthlyAmount: monthly,
+        billingDay,
+        startDate: v.startDate || today(),
+        nextDueDate: v.nextDueDate,
+        pendingAmount: monthly,
+        active: true,
+        history: []
+      };
+      event(r, 'Inicio', { amount: monthly, note: r.tenant.unit || 'Alquiler mensual', date: r.nextDueDate });
+      state.rentals ||= [];
+      state.rentals.push(r);
+      save();
+      rentalDetail(r.id);
+      showToast('Alquiler registrado · ' + bs(monthly));
+    }, 'Guardar alquiler');
+
+  if (form.elements?.nextDueDate && form.elements?.billingDay) {
+    let customDay = false;
+    form.elements.billingDay.oninput = () => { customDay = true; };
+    form.elements.nextDueDate.onchange = () => {
+      if (!customDay && /^\d{4}-\d{2}-\d{2}$/.test(form.elements.nextDueDate.value)) {
+        form.elements.billingDay.value = String(Number(form.elements.nextDueDate.value.slice(8, 10)));
+      }
+    };
+  }
+}
+
+function editRental(rentalId) {
+  const r = (state.rentals || []).find(x => x.id === rentalId);
+  if (!r) return;
+  const t = r.tenant || {};
+  const canDelete = (r.history || []).every(e => ['Inicio', 'Comprobante adjuntado', 'Comprobante cambiado', 'Comprobante anterior'].includes(e.kind));
+  const deleteHtml = canDelete
+    ? '<div class="dangerZone">' + button('Eliminar alquiler', "deleteRental('" + r.id + "')", 'dangerBtn') + '</div>'
+    : '';
+  edit('Editar alquiler',
+    heroAmountField('monthlyAmount', 'Alquiler mensual (Bs)', (r.monthlyAmount / 100).toFixed(2)) +
+    field('name', 'Nombre completo del inquilino', 'text', t.name || '') +
+    field('ci', 'Carnet de identidad', 'text', t.ci || '') +
+    field('phone', 'Teléfono / WhatsApp', 'tel', t.phone || '') +
+    field('unit', 'Inmueble, cuarto o departamento', 'text', t.unit || '') +
+    field('notes', 'Datos adicionales o garantía', 'text', t.notes || '') +
+    '<div class="dates">' +
+    field('nextDueDate', 'Próximo cobro', 'date', r.nextDueDate || today()) +
+    field('billingDay', 'Día mensual (1-31)', 'number', String(r.billingDay || 1), null, 'min="1" max="31"') +
+    '</div>' +
+    field('pendingAmount', 'Saldo actual del mes (Bs)', 'text', ((r.pendingAmount ?? r.monthlyAmount) / 100).toFixed(2)) +
+    deleteHtml,
+    v => {
+      const monthly = money(v.monthlyAmount);
+      const pending = money(v.pendingAmount);
+      if (!(monthly > 0)) throw Error('El alquiler mensual debe ser mayor a cero.');
+      if (!v.name.trim()) throw Error('Ingrese el nombre del inquilino.');
+      const billingDay = Number(v.billingDay);
+      if (!Number.isInteger(billingDay) || billingDay < 1 || billingDay > 31) throw Error('El día mensual debe estar entre 1 y 31.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v.nextDueDate || '')) throw Error('Indique la próxima fecha de cobro.');
+      r.tenant = {
+        name: v.name.trim(),
+        ci: (v.ci || '').trim(),
+        phone: (v.phone || '').trim(),
+        unit: (v.unit || '').trim(),
+        notes: (v.notes || '').trim()
+      };
+      r.monthlyAmount = monthly;
+      r.billingDay = billingDay;
+      r.nextDueDate = v.nextDueDate;
+      r.pendingAmount = pending;
+      event(r, 'Cambio de contrato', { amount: monthly, note: 'Datos actualizados', date: r.nextDueDate });
+      save();
+      rentalDetail(r.id);
+      showToast('Alquiler actualizado.');
+    }, 'Guardar cambios');
+}
+
+function deleteRental(rentalId) {
+  state.rentals = (state.rentals || []).filter(x => x.id !== rentalId);
+  save();
+  closeDialog();
+  rentals();
+  showToast('Alquiler eliminado.');
+}
+
+function toggleRentalActive(rentalId) {
+  const r = (state.rentals || []).find(x => x.id === rentalId);
+  if (!r) return;
+  r.active = r.active === false;
+  event(r, r.active ? 'Reactivación' : 'Pausa', { note: r.active ? 'Contrato reactivado' : 'Alquiler finalizado' });
+  save();
+  rentalDetail(r.id);
+  showToast(r.active ? 'Alquiler reactivado.' : 'Alquiler finalizado.');
+}
+
+function buildRentalShareText(r) {
+  const t = r.tenant || {};
+  return [
+    'Resumen de alquiler · ' + (t.name || 'Inquilino'),
+    t.unit ? 'Inmueble: ' + t.unit : '',
+    'Mensualidad: ' + bs(r.monthlyAmount),
+    r.active === false ? 'Estado: Finalizado' : 'Próximo cobro: ' + readableDates(r.nextDueDate) + ' (' + bs(r.pendingAmount) + ')'
+  ].filter(Boolean).join('\n');
+}
+
+function shareRentalSummary(rentalId) {
+  const r = (state.rentals || []).find(x => x.id === rentalId);
+  if (!r || typeof Android.shareText !== 'function') return;
+  Android.shareText('Resumen de alquiler', buildRentalShareText(r));
+}
+
+function canUndoRental(r) {
+  const last = latest(r);
+  return ['Cobro alquiler', 'Abono parcial'].includes(last?.kind);
+}
+
+function undoRental(rentalId) {
+  const r = (state.rentals || []).find(x => x.id === rentalId);
+  const last = r && latest(r);
+  if (!canUndoRental(r)) return;
+  edit('Anular cobro de alquiler', field('note', 'Motivo de corrección'), v => {
+    if (!v.note.trim()) throw Error('Indique un motivo.');
+    const prevDue = r.nextDueDate, prevPending = r.pendingAmount;
+    event(r, 'Anulación', { movement: last.id, note: v.note, beforeState: { nextDueDate: prevDue, pendingAmount: prevPending } });
+    if (last.beforeState) {
+      r.nextDueDate = last.beforeState.nextDueDate;
+      r.pendingAmount = last.beforeState.pendingAmount;
+    }
+    save();
+    rentalDetail(r.id);
+    showToast('Cobro de alquiler anulado.');
+  }, 'Anular cobro');
+}
+
+function rentalDetail(rentalId) {
+  tab('rentalDetail');
+  currentRental = rentalId;
+  const r = (state.rentals || []).find(x => x.id === rentalId);
+  if (!r) { rentals(); return; }
+  const day = today();
+  const t = r.tenant || {};
+  const st = rentalStats(r, day);
+  const alertForThis = dueRemindersList({ clients: [], loans: [], rentals: [r] }, day)[0];
+  const personalLine = [t.unit, t.ci ? 'CI: ' + t.ci : '', t.phone].filter(Boolean).join(' · ');
+
+  view.innerHTML =
+    '<div class="detailHeader"><div><h2>' + esc(t.name) + '</h2>' +
+    (personalLine ? '<p>' + esc(personalLine) + '</p>' : '') +
+    (t.notes ? '<p class="metaMuted">' + esc(t.notes) + '</p>' : '') +
+    '</div><span class="badge ' + st.badgeCls + '">' + esc(st.status) + '</span></div>' +
+    contactActions(t, alertForThis?.whatsappText || '') +
+    '<section class="progressCard">' +
+    '<div class="progressTop"><span>Alquiler mensual · ' + amountText(r.monthlyAmount) + '</span></div>' +
+    '<p class="metaMuted">' + (st.isActive
+      ? 'Próximo cobro: ' + dateText(r.nextDueDate) + ' (día ' + esc(r.billingDay) + ') · Saldo actual: ' + amountText(r.pendingAmount)
+      : 'Contrato finalizado · No genera nuevos cobros ni notificaciones.') + '</p>' +
+    '</section>' +
+    '<div class="toolbarRow">' +
+    (st.isActive ? button('Cobrar alquiler', "payRental('" + r.id + "')", 'primary') : '') +
+    button('Editar datos', "editRental('" + r.id + "')") +
+    button(st.isActive ? 'Finalizar alquiler' : 'Reactivar alquiler', "toggleRentalActive('" + r.id + "')") +
+    (typeof Android.shareText === 'function' ? button('Compartir resumen', "shareRentalSummary('" + r.id + "')") : '') +
+    '</div>' +
+    '<div class="toolbarRow">' +
+    (canUndoRental(r) ? button('Corregir último cobro', "undoRental('" + r.id + "')") : '') +
+    '</div>' +
+    '<h3>Historial</h3>' + (r.history || []).slice().reverse().map(e => historyRow(e, r.id)).join('');
+}
+
+function payRental(rentalId, returnToAgenda = false) {
+  const r = (state.rentals || []).find(x => x.id === rentalId);
+  if (!r) return;
+  const due = Number(r.pendingAmount || r.monthlyAmount);
+  edit('Cobrar alquiler',
+    '<p class="metaMuted">' + esc(r.tenant?.name) + (r.tenant?.unit ? ' · ' + esc(r.tenant.unit) : '') + ' · Vence ' + dateText(r.nextDueDate) + '</p>' +
+    heroAmountField('received', '¿Cuánto pagó? (Bs)', (due / 100).toFixed(2)) +
+    '<div class="quickChips"><button type="button" onclick="if(form.elements.received){form.elements.received.value=\'' + (due / 100).toFixed(2) + '\';form.oninput?.();}">Mes completo (' + bs(due) + ')</button></div>' +
+    section('partialRental', field('partialMode', 'Si el pago es menor al saldo', '', 'Dejar saldo pendiente', ['Dejar saldo pendiente', 'Cerrar mes y avanzar al siguiente'])) +
+    field('note', 'Nota o referencia (opcional)'),
+    v => {
+      const received = money(v.received);
+      if (!(received > 0)) throw Error('Ingrese un monto mayor a cero.');
+      if (received > due) throw Error('El pago supera el saldo actual (' + bs(due) + ').');
+      const beforeState = { nextDueDate: r.nextDueDate, pendingAmount: r.pendingAmount };
+      const full = received === due || v.partialMode === 'Cerrar mes y avanzar al siguiente';
+      const nextDue = full ? nextMonthDate(r.billingDay || 1, r.nextDueDate) : r.nextDueDate;
+      const nextPending = full ? r.monthlyAmount : (due - received);
+      const kind = received === due ? 'Cobro alquiler' : 'Abono parcial';
+      const note = [v.note?.trim(), !full ? 'Queda saldo ' + bs(nextPending) : (received < due ? 'Mes cerrado' : '')].filter(Boolean).join(' · ');
+      event(r, kind, { amount: received, beforeState, afterState: { nextDueDate: nextDue, pendingAmount: nextPending }, note });
+      r.nextDueDate = nextDue;
+      r.pendingAmount = nextPending;
+      save();
+      const evId = r.history[r.history.length - 1].id;
+      if (returnToAgenda) agenda();
+      else rentalDetail(r.id);
+      showToast('Alquiler cobrado · ' + bs(received), 'Adjuntar foto', "Android.attach('" + r.id + "','" + evId + "')");
+    }, 'Registrar cobro');
+
+  if (!form.elements) return;
+  function sync() {
+    error.textContent = '';
+    const hero = fields.querySelector?.('.heroAmountInput');
+    if (hero) scaleHeroInput(hero);
+    let rec = 0;
+    try { rec = money(form.elements.received.value); } catch { rec = 0; }
+    showSection('partialRental', rec > 0 && rec < due);
+  }
+  form.oninput = sync;
+  form.onchange = sync;
+  sync();
 }
 
 function newClient() {
@@ -782,12 +1268,12 @@ function historyDetails(e) {
   return parts.length ? '<details><summary>Ver detalle</summary>' + parts.join('') + '</details>' : '';
 }
 
-function historyRow(e) {
-  const label = { Entrega: '↗ ENTREGADO', Cobro: '↙ COBRO', Liquidación: '↙ LIQUIDACIÓN' }[e.kind] || e.kind;
-  const type = e.kind === 'Entrega' ? 'outgoing' : ['Cobro', 'Liquidación'].includes(e.kind) ? 'incoming' : '';
+function historyRow(e, ownerId = current) {
+  const label = { Entrega: '↗ ENTREGADO', Cobro: '↙ COBRO', Liquidación: '↙ LIQUIDACIÓN', 'Cobro alquiler': '↙ COBRO ALQUILER', 'Abono parcial': '↙ ABONO ALQUILER', Inicio: '★ INICIO' }[e.kind] || e.kind;
+  const type = e.kind === 'Entrega' ? 'outgoing' : ['Cobro', 'Liquidación', 'Cobro alquiler', 'Abono parcial'].includes(e.kind) ? 'incoming' : '';
   const buttons = [];
   if (e.photo) buttons.push(button('Ver comprobante', "Android.photo('" + e.photo + "')"));
-  if (['Cobro', 'Entrega', 'Liquidación'].includes(e.kind)) buttons.push(button(e.photo ? 'Cambiar' : 'Adjuntar comprobante', "attach('" + e.id + "')"));
+  if (['Cobro', 'Entrega', 'Liquidación', 'Cobro alquiler', 'Abono parcial'].includes(e.kind)) buttons.push(button(e.photo ? 'Cambiar' : 'Adjuntar comprobante', "attach('" + e.id + "','" + ownerId + "')"));
   const details = historyDetails(e).replace('<details><summary>Ver detalle</summary>', '').replace('</details>', '');
   return '<details class="historyLine ' + type + '"><summary><strong>' + esc(label) + '</strong><span aria-hidden="true">⌄</span></summary><div>' +
     '<small>' + dateText(movementDate(e.time, true)) + '</small>' + (e.amount != null ? '<p>' + amountText(e.amount) + '</p>' : '') +
@@ -1077,17 +1563,22 @@ function settle() {
   updateSettlePreview();
 }
 
-function attach(e) { Android.attach(current, e); }
+function attach(e, ownerId = current) { Android.attach(ownerId, e); }
 
 function attached(key, e, file) {
-  const l = state.loans.find(x => x.id === key), entry = l.history.find(x => x.id === e);
-  if (entry.photo === file) return;
+  const targetLoan = state.loans.find(x => x.id === key);
+  const targetRental = !targetLoan ? (state.rentals || []).find(x => x.id === key) : null;
+  const target = targetLoan || targetRental;
+  if (!target) return;
+  const entry = (target.history || []).find(x => x.id === e);
+  if (!entry || entry.photo === file) return;
   const old = entry.photo;
-  if (old && !l.history.some(item => item !== entry && item.photo === old)) event(l, 'Comprobante anterior', { movement: e, photo: old });
+  if (old && !target.history.some(item => item !== entry && item.photo === old)) event(target, 'Comprobante anterior', { movement: e, photo: old });
   entry.photo = file;
-  event(l, old ? 'Comprobante cambiado' : 'Comprobante adjuntado', { movement: e, photo: file });
+  event(target, old ? 'Comprobante cambiado' : 'Comprobante adjuntado', { movement: e, photo: file });
   save();
   if (view.querySelector?.('#missingList')) missingReceipts();
+  else if (targetRental) rentalDetail(key);
   else detail(key);
   showToast('Comprobante guardado.');
 }

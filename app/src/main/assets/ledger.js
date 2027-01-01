@@ -31,6 +31,25 @@ function dateAt(first, index, frequency, days) {
   return d.toISOString().slice(0, 10);
 }
 
+function addDays(isoDate, delta) {
+  const d = new Date(isoDate + 'T12:00:00Z');
+  if (isNaN(d)) throw Error('Fecha inválida.');
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.toISOString().slice(0, 10);
+}
+
+function nextMonthlyDate(billingDay, fromIso) {
+  const d = new Date(fromIso + 'T12:00:00Z');
+  if (isNaN(d) || !(Number.isInteger(billingDay) && billingDay >= 1 && billingDay <= 31)) {
+    throw Error('Revise fecha y día de cobro mensual.');
+  }
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(billingDay, last));
+  return d.toISOString().slice(0, 10);
+}
+
 function plan(p, n, rate, mode, frequency, first, days) {
   if (!(p > 0 && Number.isInteger(n) && n > 0 && n <= 600 && Number.isFinite(rate) && rate >= 0)) {
     throw Error('Revise monto, cuotas y tasa.');
@@ -160,4 +179,101 @@ function portfolioSummary(loans, todayStr) {
   return { total, capital, interest, overdue, overdueCount, dueToday, dueTodayCount };
 }
 
-if (typeof module !== 'undefined') module.exports = { money, plan, dateAt, daysBetween, previewPay, portfolioSummary };
+function rentalSummary(rentals, todayStr) {
+  let total = 0, overdue = 0, overdueCount = 0, dueToday = 0, dueTodayCount = 0, activeCount = 0;
+  for (const r of rentals || []) {
+    if (r.active === false) continue;
+    activeCount++;
+    const amount = Number(r.pendingAmount || 0);
+    if (!(amount > 0) || !r.nextDueDate) continue;
+    total += amount;
+    if (r.nextDueDate < todayStr) {
+      overdue += amount;
+      overdueCount++;
+    } else if (r.nextDueDate === todayStr) {
+      dueToday += amount;
+      dueTodayCount++;
+    }
+  }
+  return { total, overdue, overdueCount, dueToday, dueTodayCount, activeCount };
+}
+
+function collectDueReminders(data, todayStr) {
+  const tomorrowStr = addDays(todayStr, 1);
+  const fmtBs = c => 'Bs ' + (c / 100).toFixed(2);
+  const clientNames = new Map((data.clients || []).map(c => [c.id, c.name]));
+  const clientPhones = new Map((data.clients || []).map(c => [c.id, c.phone || '']));
+  const alerts = [];
+
+  for (const loan of data.loans || []) {
+    const name = clientNames.get(loan.client) || 'Cliente';
+    const phone = clientPhones.get(loan.client) || '';
+    const totalRows = (loan.rows || []).length;
+    (loan.rows || []).forEach((row, idx) => {
+      const amount = row.capital + row.interest;
+      if (amount <= 0 || (row.date !== todayStr && row.date !== tomorrowStr)) return;
+      const timing = row.date === todayStr ? 'today' : 'tomorrow';
+      const detailLabel = 'Cuota ' + (idx + 1) + ' de ' + totalRows + (loan.concept ? ' · ' + loan.concept : '');
+      const title = timing === 'today' ? 'Cobro para hoy · Préstamo' : 'Recordatorio para mañana · Préstamo';
+      const message = timing === 'today'
+        ? name + ' debe pagar ' + fmtBs(amount) + ' hoy (' + detailLabel + ').'
+        : 'Mañana toca cobrar ' + fmtBs(amount) + ' a ' + name + ' (' + detailLabel + ').';
+      const whatsappText = timing === 'today'
+        ? 'Hola ' + name + ', te recuerdo que hoy corresponde el pago de ' + fmtBs(amount) + ' (' + detailLabel + ').'
+        : 'Hola ' + name + ', te recuerdo que mañana corresponde el pago de ' + fmtBs(amount) + ' (' + detailLabel + ').';
+      alerts.push({
+        key: 'loan|' + loan.id + '|' + idx + '|' + row.date + '|' + timing,
+        kind: 'loan',
+        id: loan.id,
+        rowIndex: idx,
+        timing,
+        personName: name,
+        phone,
+        unit: detailLabel,
+        amount,
+        dueDate: row.date,
+        title,
+        message,
+        whatsappText
+      });
+    });
+  }
+
+  for (const r of data.rentals || []) {
+    if (r.active === false) continue;
+    const amount = Number(r.pendingAmount || 0);
+    if (!(amount > 0) || (r.nextDueDate !== todayStr && r.nextDueDate !== tomorrowStr)) continue;
+    const timing = r.nextDueDate === todayStr ? 'today' : 'tomorrow';
+    const name = r.tenant?.name || 'Inquilino';
+    const phone = r.tenant?.phone || '';
+    const unit = r.tenant?.unit ? r.tenant.unit : 'Alquiler mensual';
+    const title = timing === 'today' ? 'Cobro para hoy · Alquiler' : 'Recordatorio para mañana · Alquiler';
+    const message = timing === 'today'
+      ? name + ' debe pagar ' + fmtBs(amount) + ' hoy por alquiler (' + unit + ').'
+      : 'Mañana toca cobrar ' + fmtBs(amount) + ' de alquiler a ' + name + ' (' + unit + ').';
+    const whatsappText = timing === 'today'
+      ? 'Hola ' + name + ', te recuerdo que hoy vence tu alquiler de ' + fmtBs(amount) + ' (' + unit + ').'
+      : 'Hola ' + name + ', te recuerdo que mañana vence tu alquiler de ' + fmtBs(amount) + ' (' + unit + ').';
+    alerts.push({
+      key: 'rental|' + r.id + '|' + r.nextDueDate + '|' + timing,
+      kind: 'rental',
+      id: r.id,
+      timing,
+      personName: name,
+      phone,
+      unit,
+      amount,
+      dueDate: r.nextDueDate,
+      title,
+      message,
+      whatsappText
+    });
+  }
+
+  alerts.sort((a, b) => (a.timing === b.timing ? a.personName.localeCompare(b.personName, 'es') : a.timing === 'today' ? -1 : 1));
+  return alerts;
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { money, plan, dateAt, addDays, nextMonthlyDate, daysBetween, previewPay, portfolioSummary, rentalSummary, collectDueReminders };
+}

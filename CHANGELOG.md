@@ -1,5 +1,19 @@
 # Historial de cambios (Changelog)
 
+## [2.2.0] — 2027-01-01 (Rama `feat/alquileres-notificaciones`)
+
+### Reorganización de navegación y módulo de Alquileres (`index.html`, `app.js`, `ledger.js`, `report.js`, `style.css`)
+- **Barra inferior reestructurada**: **Agenda**, **Préstamos** (anteriormente *Clientes*, conservando clientes, préstamos, cuotas e historial) y **Alquileres** (nuevo módulo).
+- **Reportes movido al menú `⋮`**: Liberando la tercera pestaña principal para *Alquileres*, con soporte de filtro unificado (*Préstamos y alquileres*, *Solo préstamos*, *Solo alquileres*).
+- **Registro completo de alquileres**: Inquilino (nombre, carnet de identidad, teléfono/WhatsApp, inmueble/cuarto y observaciones), monto mensual (`Bs`), día de cobro mensual, fecha del próximo vencimiento, cobro completo o abono parcial, comprobantes fotográficos, anulación de último cobro, estado *Activo/Finalizado* y búsqueda rápida.
+- **Agenda combinada**: Resume totales vencidos, del día y próximos 7 días para **préstamos + alquileres** con acciones directas de cobro y envío por WhatsApp.
+
+### Recordatorios y notificaciones de cobro (`Reminders.java`, `BootReceiver.java`, `Main.java`, `profile.js`, `ledger.js`)
+- **Notificaciones el día del cobro y un día antes**: Programa avisos diarios mediante `WorkManager` (`America/La_Paz`, por defecto a las `08:00`) y verificación inmediata al abrir o guardar movimientos.
+- **Mensaje claro de cobro**: Cada notificación indica si es préstamo o alquiler, quién debe pagar, el monto exacto en `Bs` y el detalle de cuota o inmueble.
+- **Configuración y prueba en *Mi perfil***: Opción para activar/pausar recordatorios, elegir la hora diaria y probar notificaciones inmediatamente (`POST_NOTIFICATIONS` en Android 13+).
+- **Respaldo portátil compatible (`PortableCopy.java`)**: Exporta y valida fotos/movimientos de alquileres además de préstamos.
+
 ## [2.1.0] — 2026-12-29
 
 ### Capturas de pantalla, fusión del logotipo y guía OAuth (`Main.java`, `profile.js`, `app.js`, `style.css`)
